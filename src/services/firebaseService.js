@@ -367,3 +367,123 @@ export function subscribeToRemoteData(userId, onRemoteUpdate) {
   }
   return () => {};
 }
+
+/**
+ * Fetch private Vocabulary & Notes data from Cloud (RTDB or Firestore)
+ */
+export async function fetchRemoteVocabData(userId) {
+  if (!userId) return null;
+  if (rtdb) {
+    try {
+      const snap = await get(ref(rtdb, `users/${userId}/vocabData`));
+      if (snap.exists()) {
+        const val = snap.val();
+        return {
+          words: Array.isArray(val.words) ? val.words : val.words ? Object.values(val.words) : [],
+          notes: Array.isArray(val.notes) ? val.notes : val.notes ? Object.values(val.notes) : [],
+          updatedAt: val.updatedAt || 0,
+        };
+      }
+      return null;
+    } catch (e) {
+      console.warn('RTDB vocab fetch note:', e);
+    }
+  }
+  if (db) {
+    try {
+      const docRef = doc(db, 'users', userId, 'studyTracker', 'vocab');
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        const val = snap.data();
+        return {
+          words: Array.isArray(val.words) ? val.words : [],
+          notes: Array.isArray(val.notes) ? val.notes : [],
+          updatedAt: val.updatedAt || 0,
+        };
+      }
+      return null;
+    } catch (e) {
+      console.warn('Firestore vocab fetch note:', e);
+    }
+  }
+  return null;
+}
+
+/**
+ * Save private Vocabulary & Notes data to Cloud (RTDB or Firestore)
+ */
+export async function saveRemoteVocabData(userId, words, notes) {
+  if (!userId) return;
+  const payload = {
+    words,
+    notes,
+    updatedAt: Date.now(),
+  };
+  if (rtdb) {
+    try {
+      await set(ref(rtdb, `users/${userId}/vocabData`), payload);
+      return;
+    } catch (e) {
+      console.warn('RTDB vocab save error:', e);
+    }
+  }
+  if (db) {
+    try {
+      const docRef = doc(db, 'users', userId, 'studyTracker', 'vocab');
+      await setDoc(docRef, payload, { merge: true });
+    } catch (e) {
+      console.warn('Firestore vocab save error:', e);
+    }
+  }
+}
+
+/**
+ * Subscribe to real-time remote Vocabulary & Notes updates
+ */
+export function subscribeToRemoteVocabData(userId, onRemoteUpdate) {
+  if (!userId) return () => {};
+  if (rtdb) {
+    const dataRef = ref(rtdb, `users/${userId}/vocabData`);
+    const listener = onValue(
+      dataRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const val = snapshot.val();
+          if (val) {
+            onRemoteUpdate({
+              words: Array.isArray(val.words) ? val.words : val.words ? Object.values(val.words) : [],
+              notes: Array.isArray(val.notes) ? val.notes : val.notes ? Object.values(val.notes) : [],
+              updatedAt: val.updatedAt || 0,
+            });
+          }
+        }
+      },
+      (err) => {
+        console.warn('RTDB vocab listener note:', err);
+      }
+    );
+    return () => off(dataRef, 'value', listener);
+  }
+  if (db) {
+    const docRef = doc(db, 'users', userId, 'studyTracker', 'vocab');
+    return onSnapshot(
+      docRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          const val = docSnap.data();
+          if (val) {
+            onRemoteUpdate({
+              words: Array.isArray(val.words) ? val.words : [],
+              notes: Array.isArray(val.notes) ? val.notes : [],
+              updatedAt: val.updatedAt || 0,
+            });
+          }
+        }
+      },
+      (err) => {
+        console.warn('Firestore vocab listener error:', err);
+      }
+    );
+  }
+  return () => {};
+}

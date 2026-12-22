@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     watch: {
-      ignored: ['**/three.js-master/**', '**/.git/**'],
+      ignored: ['**/three.js-master/**', '**/.git/**', '**/vocab-app/**'],
     },
   },
   optimizeDeps: {

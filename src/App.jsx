@@ -14,7 +14,7 @@ import { onAuthChange, signInWithGoogle, signInAsDemoUser } from './services/fir
 
 // Part 2: Collaborative Task Calendar Imports
 import { taskService, TASK_STATUS, GROUP_ROLES } from './services/taskService';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, BookOpen, Languages, Users } from 'lucide-react';
 import GroupBar from './components/GroupBar';
 import TaskCalendarView from './components/TaskCalendarView';
 import TaskDetailModal from './components/TaskDetailModal';
@@ -25,6 +25,10 @@ import AuthPrompt from './components/AuthPrompt';
 import UserProfileModal from './components/UserProfileModal';
 import TaskStatsAndFilters from './components/TaskStatsAndFilters';
 import TaskFilterBar from './components/TaskFilterBar';
+
+// Part 3: Integrated 3D Vocabulary & TOEIC Study Module
+import VocabSection from './components/vocab/VocabSection';
+import { loadWordsWithCleanup } from './services/vocabStorage';
 
 import './styles/app.css';
 
@@ -38,13 +42,18 @@ export default function App() {
       : 'light';
   });
 
-  // Active Tab state: 'diary' (Part 1) or 'tasks' (Part 2)
+  // Active Tab state: 'diary' (Part 1), 'vocab' (Part 2), or 'tasks' (Part 3)
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash.toLowerCase();
     if (hash.startsWith('#tasks')) return 'tasks';
+    if (hash.startsWith('#vocab')) return 'vocab';
     if (hash.startsWith('#diary')) return 'diary';
-    return localStorage.getItem('study_tracker_active_tab') || 'diary';
+    const saved = localStorage.getItem('study_tracker_active_tab');
+    return saved === 'tasks' || saved === 'vocab' || saved === 'diary' ? saved : 'diary';
   });
+
+  // Vocabulary count for top navigation badge
+  const [vocabCount, setVocabCount] = useState(() => loadWordsWithCleanup().words.length);
 
   // Calendar current view date (defaults to current month and year - SHARED across both tabs)
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -146,6 +155,7 @@ export default function App() {
     const unsubscribeAuth = onAuthChange(async (user) => {
       setCurrentUser(user);
       taskService.setCurrentUser(user);
+      setVocabCount(loadWordsWithCleanup(user?.uid || null).words.length);
       await storageService.handleUserChange(user);
     });
     return () => unsubscribeAuth();
@@ -160,7 +170,7 @@ export default function App() {
   const handleTabChange = useCallback((tab) => {
     setActiveTab(tab);
     localStorage.setItem('study_tracker_active_tab', tab);
-    window.location.hash = tab === 'diary' ? '#diary' : '#tasks';
+    window.location.hash = tab === 'diary' ? '#diary' : tab === 'vocab' ? '#vocab' : '#tasks';
   }, []);
 
   // Listen for URL hash changes and invite links
@@ -171,6 +181,8 @@ export default function App() {
 
       if (hash.startsWith('#tasks')) {
         setActiveTab('tasks');
+      } else if (hash.startsWith('#vocab')) {
+        setActiveTab('vocab');
       } else if (hash.startsWith('#diary')) {
         setActiveTab('diary');
       }
@@ -587,8 +599,12 @@ export default function App() {
 
   return (
     <>
-      {/* 3D Ambient Three.js Background Canvas (Stays persistent across both tabs) */}
-      <ThreeBackground theme={theme} isPaused={!!activeDateKey || !!selectedTask} />
+      {/* 3D Ambient Three.js Background Canvas (Stays persistent & adapts across all 3 tabs) */}
+      <ThreeBackground
+        theme={theme}
+        activeTab={activeTab}
+        isPaused={!!activeDateKey || !!selectedTask}
+      />
 
       {/* 3D / Particle Celebration Overlay Canvas */}
       <CelebrationCanvas />
@@ -602,7 +618,7 @@ export default function App() {
           </div>
         )}
 
-        {/* 1. Header with brand, tab switcher (#diary / #tasks), cloud sync, profile, theme toggle */}
+        {/* 1. Header with brand, 3-tab switcher (#diary / #vocab / #tasks), cloud sync, profile, theme toggle */}
         <Header 
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -614,6 +630,7 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={handleTabChange}
           pendingTaskCount={pendingTaskCount}
+          vocabCount={vocabCount}
           tasks={taskData.tasks}
           onSelectTask={(task) => setSelectedTask(task)}
         />
@@ -640,6 +657,17 @@ export default function App() {
               />
             </main>
           </>
+        )}
+
+        {/* ================= PART 2: 3D VOCABULARY & TOEIC STUDY ================= */}
+        {activeTab === 'vocab' && (
+          <main>
+            <VocabSection
+              theme={theme}
+              currentUser={currentUser}
+              onWordCountChange={setVocabCount}
+            />
+          </main>
         )}
 
         {/* ================= PART 2: TASK ASSIGNMENT CALENDAR ================= */}
@@ -836,6 +864,46 @@ export default function App() {
         {/* Toast Notifications */}
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
+
+      {/* Mobile Bottom Navigation Bar (Clean 3-tab Vocab-style mobile dock) */}
+      <nav className="mobile-bottom-nav" aria-label="Điều hướng di động">
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === 'diary' ? 'active' : ''}`}
+          onClick={() => handleTabChange('diary')}
+          aria-current={activeTab === 'diary' ? 'page' : undefined}
+        >
+          <BookOpen size={20} strokeWidth={2.2} aria-hidden="true" />
+          <span>Nhật ký</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === 'vocab' ? 'active is-vocab' : ''}`}
+          onClick={() => handleTabChange('vocab')}
+          aria-current={activeTab === 'vocab' ? 'page' : undefined}
+        >
+          <Languages size={20} strokeWidth={2.2} aria-hidden="true" />
+          <span>Từ vựng</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-nav-btn ${activeTab === 'tasks' ? 'active' : ''}`}
+          onClick={() => handleTabChange('tasks')}
+          aria-current={activeTab === 'tasks' ? 'page' : undefined}
+        >
+          <span className="mobile-nav-icon-wrap">
+            <Users size={20} strokeWidth={2.2} aria-hidden="true" />
+            {pendingTaskCount > 0 && (
+              <span className="mobile-nav-dot" aria-label={`${pendingTaskCount} việc cần xử lý`}>
+                {pendingTaskCount > 9 ? '9+' : pendingTaskCount}
+              </span>
+            )}
+          </span>
+          <span>Nhóm</span>
+        </button>
+      </nav>
     </>
   );
 }

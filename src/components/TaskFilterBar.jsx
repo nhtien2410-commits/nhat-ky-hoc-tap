@@ -85,6 +85,8 @@ export default function TaskFilterBar({
         {/* Status Filter */}
         <div className="custom-select-wrapper">
           <select
+            id="task-status-filter"
+            name="taskStatusFilter"
             className="form-control-select"
             value={statusFilter || 'all'}
             onChange={(e) => onStatusFilterChange(e.target.value === 'all' ? null : e.target.value)}
@@ -104,6 +106,8 @@ export default function TaskFilterBar({
         {/* Priority Filter */}
         <div className="custom-select-wrapper">
           <select
+            id="task-priority-filter"
+            name="taskPriorityFilter"
             className="form-control-select"
             value={priorityFilter || 'all'}
             onChange={(e) => onPriorityFilterChange(e.target.value === 'all' ? null : e.target.value)}
@@ -121,6 +125,8 @@ export default function TaskFilterBar({
         {/* Category Filter */}
         <div className="custom-select-wrapper">
           <select
+            id="task-category-filter"
+            name="taskCategoryFilter"
             className="form-control-select"
             value={categoryFilter || 'all'}
             onChange={(e) => onCategoryFilterChange(e.target.value === 'all' ? null : e.target.value)}

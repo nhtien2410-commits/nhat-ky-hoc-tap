@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { BackgroundScene } from '../three/BackgroundScene';
 
-function ThreeBackground({ theme, isPaused }) {
+function ThreeBackground({ theme, activeTab = 'diary', isPaused }) {
   const canvasRef = useRef(null);
   const sceneInstanceRef = useRef(null);
 
@@ -9,7 +9,8 @@ function ThreeBackground({ theme, isPaused }) {
     if (!canvasRef.current) return;
 
     try {
-      sceneInstanceRef.current = new BackgroundScene(canvasRef.current, theme);
+      sceneInstanceRef.current = new BackgroundScene(canvasRef.current, theme, activeTab);
+      sceneInstanceRef.current.applyTabAndThemePalette();
       console.log('Three.js ambient scene initialized successfully');
     } catch (err) {
       console.warn('Three.js background initialization failed gracefully:', err);
@@ -23,14 +24,18 @@ function ThreeBackground({ theme, isPaused }) {
     };
   }, []);
 
-  // Update theme dynamically
   useEffect(() => {
     if (sceneInstanceRef.current) {
       sceneInstanceRef.current.setTheme(theme);
     }
   }, [theme]);
 
-  // Pause / resume background when modal is open or when prop changes
+  useEffect(() => {
+    if (sceneInstanceRef.current) {
+      sceneInstanceRef.current.setActiveTab(activeTab);
+    }
+  }, [activeTab]);
+
   useEffect(() => {
     if (sceneInstanceRef.current) {
       if (isPaused) {
@@ -42,7 +47,7 @@ function ThreeBackground({ theme, isPaused }) {
   }, [isPaused]);
 
   return (
-    <canvas 
+    <canvas
       ref={canvasRef}
       className="threejs-ambient-canvas"
       aria-hidden="true"

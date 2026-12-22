@@ -28,4 +28,6 @@ three.js-master*
 *.zip
 scratch_*.cjs
 .agents
+vocab-app
+
 

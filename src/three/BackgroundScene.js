@@ -6,9 +6,10 @@ import {
 } from './webglUtils';
 
 export class BackgroundScene {
-  constructor(canvas, theme = 'light') {
+  constructor(canvas, theme = 'light', activeTab = 'diary') {
     this.canvas = canvas;
     this.currentTheme = theme;
+    this.currentTab = activeTab;
     this.isReducedMotion = prefersReducedMotion();
     this.isPaused = false;
     this.animationFrameId = null;
@@ -157,18 +158,40 @@ export class BackgroundScene {
 
   setTheme(theme) {
     this.currentTheme = theme;
-    const palette = THEME_PALETTES[theme] || THEME_PALETTES.light;
+    this.applyTabAndThemePalette();
+  }
+
+  setActiveTab(tab) {
+    this.currentTab = tab;
+    this.applyTabAndThemePalette();
+  }
+
+  applyTabAndThemePalette() {
+    const basePalette = THEME_PALETTES[this.currentTheme] || THEME_PALETTES.light;
+    const isDark = this.currentTheme === 'dark';
+
+    const tabPalettes = {
+      diary: basePalette.crystals,
+      vocab: isDark
+        ? [0x14b8a6, 0x06b6d4, 0x10b981, 0x6366f1]
+        : [0x0d9488, 0x2dd4bf, 0x38bdf8, 0x818cf8],
+      tasks: isDark
+        ? [0x10b981, 0x3b82f6, 0x8b5cf6, 0x14b8a6]
+        : [0x34d399, 0x60a5fa, 0xa78bfa, 0x2dd4bf],
+    };
+
+    const crystalColors = tabPalettes[this.currentTab] || basePalette.crystals;
 
     if (this.particleMaterial) {
-      this.particleMaterial.opacity = theme === 'dark' ? 0.75 : 0.38;
+      this.particleMaterial.opacity = isDark ? 0.72 : 0.36;
     }
 
     if (this.shapes) {
       this.shapes.forEach((item, idx) => {
         const mat = item.mesh.material;
-        const colorHex = palette.crystals[idx % palette.crystals.length];
+        const colorHex = crystalColors[idx % crystalColors.length];
         mat.color.setHex(colorHex);
-        mat.opacity = theme === 'dark' ? 0.45 : 0.18;
+        mat.opacity = isDark ? 0.42 : 0.17;
       });
     }
   }
