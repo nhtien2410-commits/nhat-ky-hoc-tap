@@ -18,7 +18,7 @@ import {
   saveVocabNotes,
   saveVocabWords,
 } from '../../services/vocabStorage';
-import { findDuplicateWord, generateId } from '../../services/vocabUtils';
+import { findDuplicateWord, generateId, getWordDedupKey } from '../../services/vocabUtils';
 import { computeNextSrs, getDueWords } from '../../services/vocabSrs';
 import Vocab3DStage from './Vocab3DStage';
 import VocabBackupModal from './VocabBackupModal';
@@ -288,6 +288,87 @@ export default function VocabSection({
     [triggerMascot, onVocabActivity]
   );
 
+  const handleBulkAddWords = useCallback(
+    (entries) => {
+      if (!Array.isArray(entries) || entries.length === 0) {
+        return { addedCount: 0, skippedCount: 0 };
+      }
+
+      const existingKeys = new Set(
+        wordsRef.current.map((item) => getWordDedupKey(item.word, item.partOfSpeech))
+      );
+      const seenBatchKeys = new Set();
+      const now = Date.now();
+      const newWords = [];
+      let skippedCount = 0;
+
+      for (const entry of entries) {
+        const cleanWord = String(entry?.word ?? '').trim();
+        const cleanMeaning = String(entry?.meaning ?? '').trim();
+        const cleanExample = String(entry?.example ?? '').trim();
+        const partOfSpeech = entry?.partOfSpeech || 'noun';
+        const part = entry?.part || 'part5';
+
+        if (!cleanWord || !cleanMeaning) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const key = getWordDedupKey(cleanWord, partOfSpeech);
+        if (existingKeys.has(key) || seenBatchKeys.has(key)) {
+          skippedCount += 1;
+          continue;
+        }
+
+        seenBatchKeys.add(key);
+        newWords.push({
+          id: generateId('word'),
+          word: cleanWord,
+          partOfSpeech,
+          part,
+          meaning: cleanMeaning,
+          example: cleanExample,
+          phonetic: typeof entry?.phonetic === 'string' ? entry.phonetic.trim() : '',
+          audioUs: typeof entry?.audioUs === 'string' ? entry.audioUs.trim() : '',
+          audioUk: typeof entry?.audioUk === 'string' ? entry.audioUk.trim() : '',
+          srsLevel: 0,
+          nextReviewAt: null,
+          lastReviewedAt: null,
+          correctCount: 0,
+          wrongCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
+      if (newWords.length > 0) {
+        setWords((prev) => {
+          const prevKeys = new Set(
+            prev.map((item) => getWordDedupKey(item.word, item.partOfSpeech))
+          );
+          const uniqueToAdd = newWords.filter(
+            (item) => !prevKeys.has(getWordDedupKey(item.word, item.partOfSpeech))
+          );
+          if (uniqueToAdd.length === 0) return prev;
+          return [...uniqueToAdd, ...prev];
+        });
+
+        triggerMascot('celebrate', `Tuyệt vời! Đã nhập nhanh ${newWords.length} từ mới!`);
+        emitCatPet('word_added', {
+          message: `Meow~ Đỉnh quá! Vừa bỏ túi thêm ${newWords.length} từ mới luôn!`,
+        });
+
+        const notifyCount = Math.min(newWords.length, 5);
+        for (let i = 0; i < notifyCount; i += 1) {
+          onVocabActivity?.('word_added');
+        }
+      }
+
+      return { addedCount: newWords.length, skippedCount };
+    },
+    [triggerMascot, onVocabActivity]
+  );
+
   const handleUpdateWord = useCallback((id, input) => {
     if (findDuplicateWord(wordsRef.current, input.word, input.partOfSpeech, id)) {
       return false;
@@ -494,6 +575,7 @@ export default function VocabSection({
           partCounts={partCounts}
           focusSignal={focusSignal}
           onAddWord={handleAddWord}
+          onBulkAddWords={handleBulkAddWords}
           onUpdateWord={handleUpdateWord}
           onDeleteWord={handleDeleteWord}
         />

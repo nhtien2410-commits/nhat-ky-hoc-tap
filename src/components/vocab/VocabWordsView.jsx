@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  BookOpenText,
   Check,
   Clock,
   Layers,
+  ListPlus,
   Loader2,
   Pencil,
   Plus,
@@ -33,7 +35,9 @@ import {
   findWordsBySpelling,
   normalizeText,
 } from '../../services/vocabUtils';
+import VocabBulkImportModal from './VocabBulkImportModal';
 import VocabConfirmDialog from './VocabConfirmDialog';
+import VocabTextReaderModal from './VocabTextReaderModal';
 
 export default function VocabWordsView({
   words,
@@ -42,6 +46,7 @@ export default function VocabWordsView({
   partCounts,
   focusSignal,
   onAddWord,
+  onBulkAddWords,
   onUpdateWord,
   onDeleteWord,
 }) {
@@ -77,6 +82,8 @@ export default function VocabWordsView({
   const [posFilter, setPosFilter] = useState('all');
   const [dueOnlyFilter, setDueOnlyFilter] = useState(false);
   const [deletingWord, setDeletingWord] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
 
   useEffect(() => {
     exampleRef.current = example;
@@ -526,16 +533,34 @@ export default function VocabWordsView({
             </p>
           </div>
 
-          {editingId && (
+          <div className="vocab-form-head-actions">
             <button
               type="button"
-              onClick={exitEditModeAndFocus}
+              onClick={() => setBulkOpen(true)}
               className="vocab-btn vocab-btn-sm"
             >
-              <X size={14} aria-hidden="true" />
-              <span>Hủy chỉnh sửa</span>
+              <ListPlus size={14} aria-hidden="true" />
+              <span>Nhập nhiều từ</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setReaderOpen(true)}
+              className="vocab-btn vocab-btn-sm"
+            >
+              <BookOpenText size={14} aria-hidden="true" />
+              <span>Bóc từ đoạn văn</span>
+            </button>
+            {editingId && (
+              <button
+                type="button"
+                onClick={exitEditModeAndFocus}
+                className="vocab-btn vocab-btn-sm"
+              >
+                <X size={14} aria-hidden="true" />
+                <span>Hủy chỉnh sửa</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
@@ -1093,6 +1118,22 @@ export default function VocabWordsView({
         cancelLabel="Hủy"
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingWord(null)}
+      />
+
+      <VocabBulkImportModal
+        open={bulkOpen}
+        defaultPart={effectiveAddPart}
+        existingWords={words}
+        onClose={() => setBulkOpen(false)}
+        onBulkAddWords={onBulkAddWords}
+      />
+
+      <VocabTextReaderModal
+        open={readerOpen}
+        defaultPart={effectiveAddPart}
+        words={words}
+        onClose={() => setReaderOpen(false)}
+        onAddWord={onAddWord}
       />
     </div>
   );

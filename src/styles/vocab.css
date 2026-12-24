@@ -2184,3 +2184,524 @@
     flex-direction: column;
   }
 }
+
+/* ==========================================================================
+   PHASE 3 — TASK 7: BULK IMPORT MODAL & PASSAGE / EMAIL WORD EXTRACTOR
+   ========================================================================== */
+
+.vocab-form-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.vocab-modal-xl {
+  max-width: 920px;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.vocab-reader-modal {
+  max-width: 1020px;
+}
+
+/* Bulk Import Modal */
+.vocab-bulk-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.vocab-bulk-textarea,
+.vocab-reader-textarea {
+  min-height: 128px;
+  resize: vertical;
+  line-height: 1.6;
+  font-family: inherit;
+}
+
+.vocab-reader-textarea {
+  min-height: 200px;
+}
+
+.vocab-bulk-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.vocab-bulk-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.vocab-bulk-stat.is-new {
+  background: var(--v-emerald-soft);
+  border-color: var(--v-emerald-border);
+  color: var(--v-emerald-text);
+}
+
+.vocab-bulk-stat.is-dup {
+  background: var(--v-amber-soft);
+  border-color: var(--v-amber-border);
+  color: var(--v-amber-text);
+}
+
+.vocab-bulk-stat.is-invalid {
+  background: var(--v-danger-soft);
+  border-color: var(--v-danger-border);
+  color: var(--v-danger);
+}
+
+.vocab-bulk-stat.is-neutral {
+  background: var(--bg-input);
+  border-color: var(--border-main);
+  color: var(--text-secondary);
+}
+
+.vocab-bulk-preview-wrap {
+  margin-top: 0.8rem;
+  max-height: 290px;
+  overflow: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface);
+}
+
+.vocab-bulk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+
+.vocab-bulk-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.6rem 0.7rem;
+  text-align: left;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--v-card-solid);
+  border-bottom: 1px solid var(--border-main);
+  white-space: nowrap;
+}
+
+.vocab-bulk-table tbody td {
+  padding: 0.58rem 0.7rem;
+  border-bottom: 1px solid var(--border-light);
+  vertical-align: middle;
+}
+
+.vocab-bulk-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.vocab-bulk-table tbody tr.is-duplicate {
+  background: var(--v-amber-soft);
+}
+
+.vocab-bulk-table tbody tr.is-unchecked {
+  opacity: 0.62;
+}
+
+.vocab-bulk-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--v-accent);
+  cursor: pointer;
+}
+
+.vocab-bulk-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.vocab-bulk-word {
+  color: var(--text-main);
+  font-weight: 800;
+}
+
+.vocab-bulk-row-select {
+  min-height: 34px;
+  min-width: 120px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+  border-radius: 9px;
+}
+
+.vocab-bulk-meaning {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.vocab-bulk-example {
+  margin-top: 0.15rem;
+  font-size: 0.74rem;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.vocab-bulk-row-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.vocab-bulk-row-badge.is-new {
+  background: var(--v-emerald-soft);
+  border-color: var(--v-emerald-border);
+  color: var(--v-emerald-text);
+}
+
+.vocab-bulk-row-badge.is-dup {
+  background: var(--v-amber-soft);
+  border-color: var(--v-amber-border);
+  color: var(--v-amber-text);
+}
+
+.vocab-bulk-row-badge.is-skip {
+  background: var(--bg-input);
+  border-color: var(--border-main);
+  color: var(--text-secondary);
+}
+
+.vocab-bulk-invalid-box {
+  margin-top: 0.8rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid var(--v-danger-border);
+  background: var(--v-danger-soft);
+  color: var(--v-danger);
+  font-size: 0.78rem;
+}
+
+.vocab-bulk-invalid-title {
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.vocab-bulk-invalid-box ul {
+  padding-left: 1.1rem;
+  line-height: 1.5;
+}
+
+.vocab-bulk-status {
+  margin-top: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.68rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid var(--v-emerald-border);
+  background: var(--v-emerald-soft);
+  color: var(--v-emerald-text);
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+/* Text Extractor Modal */
+.vocab-reader-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.95rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--border-main);
+}
+
+.vocab-reader-part-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vocab-reader-part-select {
+  width: auto;
+  min-width: 190px;
+  min-height: 38px;
+  font-size: 0.82rem;
+}
+
+.vocab-reader-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.vocab-reader-input-stage {
+  margin-top: 0.95rem;
+}
+
+.vocab-reader-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.95fr);
+  gap: 1rem;
+  margin-top: 0.95rem;
+  align-items: start;
+}
+
+.vocab-reader-passage-card {
+  border-radius: 15px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface);
+  padding: 0.95rem 1.05rem;
+}
+
+.vocab-reader-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.vocab-reader-legend-dot.is-known {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #059669;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .vocab-reader-legend-dot.is-known {
+  background: #34d399;
+}
+
+.vocab-reader-passage {
+  max-height: 440px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  line-height: 1.9;
+  font-size: 0.96rem;
+  color: var(--text-main);
+}
+
+.vocab-reader-sentence {
+  margin: 0;
+}
+
+.vocab-reader-token {
+  display: inline;
+  padding: 0.08rem 0.24rem;
+  margin: 0 0.02rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.vocab-reader-token.is-unknown:hover {
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+  color: var(--v-accent-text);
+}
+
+.vocab-reader-token.is-known {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #064e3b;
+  font-weight: 700;
+}
+
+.vocab-reader-token.is-known:hover {
+  background: #a7f3d0;
+  border-color: #10b981;
+}
+
+[data-theme='dark'] .vocab-reader-token.is-known {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
+
+[data-theme='dark'] .vocab-reader-token.is-known:hover {
+  background: rgba(16, 185, 129, 0.36);
+  border-color: #34d399;
+}
+
+.vocab-reader-token.is-selected {
+  outline: 2px solid var(--v-accent);
+  outline-offset: 1px;
+  background: var(--v-accent-soft);
+}
+
+.vocab-reader-token.is-known.is-selected {
+  outline-color: #059669;
+}
+
+[data-theme='dark'] .vocab-reader-token.is-known.is-selected {
+  outline-color: #34d399;
+}
+
+.vocab-reader-inspector {
+  border-radius: 15px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface);
+  padding: 0.95rem 1.05rem;
+}
+
+.vocab-reader-empty-inspector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 220px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.vocab-reader-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vocab-reader-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.vocab-reader-detail-word {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.vocab-reader-saved-box {
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--v-emerald-border);
+  background: var(--v-emerald-soft);
+}
+
+.vocab-reader-saved-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--v-emerald-text);
+  margin-bottom: 0.4rem;
+}
+
+.vocab-reader-saved-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.vocab-reader-saved-item {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--v-emerald-border);
+}
+
+.vocab-reader-saved-item:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.vocab-reader-saved-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.vocab-reader-saved-ipa {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.vocab-reader-saved-meaning {
+  margin-top: 0.25rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.vocab-reader-saved-example {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.vocab-reader-save-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-light);
+}
+
+.vocab-reader-form-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.vocab-reader-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.vocab-reader-ipa-action .vocab-autofill-btn {
+  min-height: 44px;
+}
+
+.vocab-reader-example-input {
+  min-height: 64px;
+  resize: vertical;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 768px) {
+  .vocab-bulk-controls,
+  .vocab-reader-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .vocab-reader-passage {
+    max-height: 280px;
+  }
+
+  .vocab-reader-form-row {
+    grid-template-columns: 1fr;
+  }
+}
