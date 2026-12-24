@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Timer,
   Play,
@@ -55,9 +56,12 @@ export default function PomodoroWidget({
   const [soundEnabled, setSoundEnabled] = useState(() => loadPomodoroSoundPreference());
 
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
   const endTimestampRef = useRef(null);
   const completedEndTsRef = useRef(null);
   const lastOpenSignalRef = useRef(openSignal);
+  const [popoverStyle, setPopoverStyle] = useState(null);
 
   const activePreset = useMemo(
     () => POMODORO_PRESETS.find((p) => p.id === presetId) || POMODORO_PRESETS[0],
@@ -91,12 +95,66 @@ export default function PomodoroWidget({
     }
   }, [openSignal]);
 
-  // Close popover on outside click or Escape key
+  // Position portaled popover relative to trigger button & clamp to viewport
+  useLayoutEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return undefined;
+
+    const updatePosition = () => {
+      const btn = triggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      if (vw <= 640) {
+        const top = Math.max(12, Math.min(rect.bottom + 8, vh - 200));
+        const maxHeight = Math.max(160, vh - top - 12);
+        setPopoverStyle({
+          top: `${Math.round(top)}px`,
+          left: '12px',
+          right: '12px',
+          width: 'auto',
+          maxHeight: `${Math.round(maxHeight)}px`,
+        });
+        return;
+      }
+
+      const popWidth = Math.min(332, vw - 24);
+      const left = Math.max(12, Math.min(rect.right - popWidth, vw - popWidth - 12));
+      const preferredTop = Math.max(12, rect.bottom + 10);
+      const spaceBelow = vh - preferredTop - 12;
+      const top =
+        spaceBelow >= 240
+          ? preferredTop
+          : Math.max(12, vh - Math.min(540, vh - 24) - 12);
+      const maxHeight = Math.max(200, vh - top - 12);
+
+      setPopoverStyle({
+        top: `${Math.round(top)}px`,
+        left: `${Math.round(left)}px`,
+        right: 'auto',
+        width: `${Math.round(popWidth)}px`,
+        maxHeight: `${Math.round(maxHeight)}px`,
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen]);
+
+  // Close popover on outside click (checking both trigger & portaled popover) or Escape key
   useEffect(() => {
     if (!isOpen) return undefined;
 
     const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const insideTrigger = containerRef.current?.contains(e.target);
+      const insidePopover = popoverRef.current?.contains(e.target);
+      if (!insideTrigger && !insidePopover) {
         setIsOpen(false);
       }
     };
@@ -300,6 +358,7 @@ export default function PomodoroWidget({
   return (
     <div className="pomodoro-widget" ref={containerRef}>
       <button
+        ref={triggerRef}
         type="button"
         className={`btn pomodoro-trigger pressable ${
           isActiveSession ? 'is-active' : 'btn-icon'
@@ -337,12 +396,16 @@ export default function PomodoroWidget({
         )}
       </button>
 
-      {isOpen && (
-        <div
-          className="pomodoro-popover glass-panel"
-          role="dialog"
-          aria-label="Đồng hồ tập trung Pomodoro"
-        >
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="pomodoro-popover glass-panel"
+            style={popoverStyle || undefined}
+            role="dialog"
+            aria-label="Đồng hồ tập trung Pomodoro"
+          >
           <div className="pomodoro-popover-header">
             <div className="pomodoro-title-group">
               <span className={`pomodoro-phase-badge ${isBreak ? 'is-break' : ''}`}>
@@ -541,8 +604,9 @@ export default function PomodoroWidget({
               </div>
             )}
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
