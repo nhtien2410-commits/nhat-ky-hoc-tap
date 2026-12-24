@@ -2,7 +2,14 @@ import {
   VALID_ASSIGNABLE_TOEIC_PARTS,
   VALID_PARTS_OF_SPEECH,
 } from './vocabConstants.js';
-import { deduplicateWords, generateId, getWordDedupKey } from './vocabUtils.js';
+import {
+  deduplicateWords,
+  generateId,
+  getWordDedupKey,
+  mergeWordMediaAndSrs,
+  sanitizeOptionalTimestamp,
+  sanitizeSrsLevel,
+} from './vocabUtils.js';
 
 export const VOCAB_STORAGE_KEYS = {
   WORDS: 'sotuvung_words',
@@ -68,6 +75,12 @@ export function sanitizeWord(raw, now = Date.now()) {
       part,
       meaning,
       example: typeof raw.example === 'string' ? raw.example.trim() : '',
+      phonetic: typeof raw.phonetic === 'string' ? raw.phonetic.trim() : '',
+      audioUs: typeof raw.audioUs === 'string' ? raw.audioUs.trim() : '',
+      audioUk: typeof raw.audioUk === 'string' ? raw.audioUk.trim() : '',
+      srsLevel: sanitizeSrsLevel(raw.srsLevel),
+      nextReviewAt: sanitizeOptionalTimestamp(raw.nextReviewAt),
+      lastReviewedAt: sanitizeOptionalTimestamp(raw.lastReviewedAt),
       correctCount: sanitizeNonNegInt(raw.correctCount),
       wrongCount: sanitizeNonNegInt(raw.wrongCount),
       createdAt,
@@ -373,7 +386,10 @@ export function mergeCloudVocabData(localWords, localNotes, remoteWords, remoteN
 
   const byKey = new Map();
   for (const w of localWords) {
-    byKey.set(getWordDedupKey(w.word, w.partOfSpeech), w);
+    byKey.set(getWordDedupKey(w.word, w.partOfSpeech), {
+      ...w,
+      ...mergeWordMediaAndSrs(w, null),
+    });
   }
   for (const rw of cleanRemoteWords) {
     const key = getWordDedupKey(rw.word, rw.partOfSpeech);
@@ -382,11 +398,13 @@ export function mergeCloudVocabData(localWords, localNotes, remoteWords, remoteN
       byKey.set(key, rw);
     } else {
       const winner = (rw.updatedAt || 0) >= (lw.updatedAt || 0) ? rw : lw;
+      const loser = winner === rw ? lw : rw;
       byKey.set(key, {
         ...winner,
         createdAt: Math.min(lw.createdAt || Date.now(), rw.createdAt || Date.now()),
         correctCount: Math.max(lw.correctCount || 0, rw.correctCount || 0),
         wrongCount: Math.max(lw.wrongCount || 0, rw.wrongCount || 0),
+        ...mergeWordMediaAndSrs(winner, loser),
       });
     }
   }

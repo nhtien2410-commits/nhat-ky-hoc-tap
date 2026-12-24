@@ -37,10 +37,65 @@ export function findWordsBySpelling(words, word, excludeId) {
   );
 }
 
+export function sanitizeSrsLevel(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return Math.min(5, Math.floor(value));
+  }
+  return 0;
+}
+
+export function sanitizeOptionalTimestamp(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  return null;
+}
+
+function cleanMediaString(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function pickLatestTimestamp(a, b) {
+  const ta = sanitizeOptionalTimestamp(a);
+  const tb = sanitizeOptionalTimestamp(b);
+  if (ta !== null && tb !== null) return Math.max(ta, tb);
+  return ta ?? tb;
+}
+
+/**
+ * Merges IPA/audio and SRS fields from two entries of the same word.
+ * Prefers non-empty media from `primary`, keeps the highest `srsLevel`
+ * along with its `nextReviewAt` (larger non-null timestamp on tie),
+ * and preserves the latest non-null `lastReviewedAt`. Never returns undefined.
+ */
+export function mergeWordMediaAndSrs(primary, secondary) {
+  const pSrs = sanitizeSrsLevel(primary?.srsLevel);
+  const sSrs = sanitizeSrsLevel(secondary?.srsLevel);
+  const pNext = sanitizeOptionalTimestamp(primary?.nextReviewAt);
+  const sNext = sanitizeOptionalTimestamp(secondary?.nextReviewAt);
+
+  let nextReviewAt = pNext;
+  if (sSrs > pSrs) {
+    nextReviewAt = sNext;
+  } else if (sSrs === pSrs) {
+    nextReviewAt = pickLatestTimestamp(pNext, sNext);
+  }
+
+  return {
+    phonetic: cleanMediaString(primary?.phonetic) || cleanMediaString(secondary?.phonetic),
+    audioUs: cleanMediaString(primary?.audioUs) || cleanMediaString(secondary?.audioUs),
+    audioUk: cleanMediaString(primary?.audioUk) || cleanMediaString(secondary?.audioUk),
+    srsLevel: Math.max(pSrs, sSrs),
+    nextReviewAt,
+    lastReviewedAt: pickLatestTimestamp(primary?.lastReviewedAt, secondary?.lastReviewedAt),
+  };
+}
+
 /**
  * Merges duplicate words sharing the same (trimmed, case-insensitive word + partOfSpeech).
- * Keeps the earliest entry (lowest createdAt), sums correctCount/wrongCount, and fills
- * missing example or unassigned TOEIC part from later duplicates if available.
+ * Keeps the earliest entry (lowest createdAt), sums correctCount/wrongCount, fills
+ * missing example, unassigned TOEIC part, or IPA/audio from later duplicates, and
+ * retains the highest SRS progress without producing undefined fields.
  */
 export function deduplicateWords(words) {
   const groups = new Map();
@@ -76,6 +131,7 @@ export function deduplicateWords(words) {
     let latestUpdated = earliest.updatedAt;
     let resolvedExample = earliest.example;
     let resolvedPart = earliest.part;
+    let mediaAndSrs = mergeWordMediaAndSrs(earliest, null);
 
     for (const entry of sortedByCreated) {
       totalCorrect += Math.max(0, entry.correctCount || 0);
@@ -89,6 +145,7 @@ export function deduplicateWords(words) {
       if (resolvedPart === 'unassigned' && entry.part && entry.part !== 'unassigned') {
         resolvedPart = entry.part;
       }
+      mediaAndSrs = mergeWordMediaAndSrs(mediaAndSrs, entry);
     }
 
     result.push({
@@ -98,6 +155,7 @@ export function deduplicateWords(words) {
       correctCount: totalCorrect,
       wrongCount: totalWrong,
       updatedAt: latestUpdated,
+      ...mediaAndSrs,
     });
   }
 
