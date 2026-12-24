@@ -662,7 +662,7 @@ export default function App() {
   // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
     const handleGlobalShortcut = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key?.toLowerCase() === 'k') {
         e.preventDefault();
         toggleCommandPalette();
       }

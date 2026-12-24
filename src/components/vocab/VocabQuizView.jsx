@@ -434,7 +434,13 @@ export default function VocabQuizView({
         return;
       }
 
-      if (!hasAnswered && currentQuestion.questionType === 'choice') {
+      if (
+        !hasAnswered &&
+        currentQuestion.questionType === 'choice' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
         const idx = Number(e.key) - 1;
         if (idx >= 0 && idx < currentQuestion.options.length) {
           e.preventDefault();

@@ -58,6 +58,7 @@ export default function VocabWordsView({
   const playingTimerRef = useRef(null);
   const exampleRef = useRef('');
   const phoneticRef = useRef('');
+  const lastAutoPhoneticRef = useRef('');
 
   const initialPrefs = useMemo(() => loadVocabFormPrefs(), []);
 
@@ -205,6 +206,8 @@ export default function VocabWordsView({
     setWord('');
     setMeaning('');
     setExample('');
+    phoneticRef.current = '';
+    lastAutoPhoneticRef.current = '';
     setPhonetic('');
     setAudioUs('');
     setAudioUk('');
@@ -222,6 +225,8 @@ export default function VocabWordsView({
     setWord('');
     setMeaning('');
     setExample('');
+    phoneticRef.current = '';
+    lastAutoPhoneticRef.current = '';
     setPhonetic('');
     setAudioUs('');
     setAudioUk('');
@@ -290,7 +295,9 @@ export default function VocabWordsView({
 
     const filledParts = [];
     if (result.phonetic && phoneticRef.current === initialPhonetic) {
-      setPhonetic((prev) => (prev === initialPhonetic ? result.phonetic : prev));
+      phoneticRef.current = result.phonetic;
+      lastAutoPhoneticRef.current = result.phonetic;
+      setPhonetic(result.phonetic);
       filledParts.push('IPA');
     }
     if (result.audioUs) {
@@ -428,6 +435,8 @@ export default function VocabWordsView({
     setFormPart(item.part);
     setMeaning(item.meaning);
     setExample(item.example);
+    phoneticRef.current = item.phonetic || '';
+    lastAutoPhoneticRef.current = '';
     setPhonetic(item.phonetic || '');
     setAudioUs(item.audioUs || '');
     setAudioUk(item.audioUk || '');
@@ -583,6 +592,14 @@ export default function VocabWordsView({
                       setLookupLoading(false);
                       setAudioUs('');
                       setAudioUk('');
+                      if (
+                        lastAutoPhoneticRef.current &&
+                        phonetic === lastAutoPhoneticRef.current
+                      ) {
+                        phoneticRef.current = '';
+                        lastAutoPhoneticRef.current = '';
+                        setPhonetic('');
+                      }
                       if (lookupNotice) setLookupNotice(null);
                     }
                     setWord(nextVal);
@@ -684,6 +701,7 @@ export default function VocabWordsView({
                   value={phonetic}
                   onChange={(e) => {
                     phoneticRef.current = e.target.value;
+                    lastAutoPhoneticRef.current = '';
                     setPhonetic(e.target.value);
                   }}
                   placeholder="/ɪn.vɔɪs/"

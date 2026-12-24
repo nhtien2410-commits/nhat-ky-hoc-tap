@@ -89,6 +89,7 @@ export default function CommandPalette({
   const [quickError, setQuickError] = useState(null);
   const [quickSuccess, setQuickSuccess] = useState(null);
 
+  const dialogRef = useRef(null);
   const searchInputRef = useRef(null);
   const wordInputRef = useRef(null);
   const itemRefs = useRef([]);
@@ -96,6 +97,7 @@ export default function CommandPalette({
   const lookupReqSeqRef = useRef(0);
   const playingTimerRef = useRef(null);
   const phoneticRef = useRef('');
+  const lastAutoPhoneticRef = useRef('');
   const exampleRef = useRef('');
   const phoneticEditSeqRef = useRef(0);
   const exampleEditSeqRef = useRef(0);
@@ -146,6 +148,8 @@ export default function CommandPalette({
       setWordInput('');
       setMeaningInput('');
       setExampleInput('');
+      phoneticRef.current = '';
+      lastAutoPhoneticRef.current = '';
       setPhoneticInput('');
       setAudioUsInput('');
       setAudioUkInput('');
@@ -232,6 +236,8 @@ export default function CommandPalette({
       setWordInput(prefillWord.trim());
       setMeaningInput('');
       setExampleInput('');
+      phoneticRef.current = '';
+      lastAutoPhoneticRef.current = '';
       setPhoneticInput('');
       setAudioUsInput('');
       setAudioUkInput('');
@@ -332,6 +338,39 @@ export default function CommandPalette({
         return;
       }
 
+      if (e.key === 'Tab') {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const focusable = Array.from(
+          dialog.querySelectorAll(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (!dialog.contains(active)) {
+          e.preventDefault();
+          first.focus();
+          return;
+        }
+        if (e.shiftKey) {
+          if (active === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+
       if (mode !== 'search') return;
       if (e.isComposing) return;
 
@@ -414,11 +453,12 @@ export default function CommandPalette({
       !phoneticRef.current.trim() &&
       phoneticEditSeqRef.current === startPhoneticSeq
     ) {
+      phoneticRef.current = result.phonetic;
+      lastAutoPhoneticRef.current = result.phonetic;
       setPhoneticInput(result.phonetic);
     }
     if (result.audioUs) setAudioUsInput(result.audioUs);
     if (result.audioUk) setAudioUkInput(result.audioUk);
-    if (result.suggestedPos) setPosInput(result.suggestedPos);
     if (
       result.suggestedExample &&
       !exampleRef.current.trim() &&
@@ -427,11 +467,16 @@ export default function CommandPalette({
       setExampleInput(result.suggestedExample);
     }
 
+    const posHint =
+      result.suggestedPos && PART_OF_SPEECH_MAP[result.suggestedPos]
+        ? ` (gợi ý loại từ: ${PART_OF_SPEECH_MAP[result.suggestedPos].label})`
+        : '';
+
     setLookupMessage({
       type: 'success',
       text: result.phonetic
-        ? `Đã lấy phiên âm ${result.phonetic}`
-        : 'Đã lấy thông tin phát âm từ từ điển.',
+        ? `Đã lấy phiên âm ${result.phonetic}${posHint}.`
+        : `Đã lấy thông tin phát âm từ từ điển${posHint}.`,
     });
   }, [wordInput]);
 
@@ -482,6 +527,8 @@ export default function CommandPalette({
       setWordInput('');
       setMeaningInput('');
       setExampleInput('');
+      phoneticRef.current = '';
+      lastAutoPhoneticRef.current = '';
       setPhoneticInput('');
       setAudioUsInput('');
       setAudioUkInput('');
@@ -545,6 +592,7 @@ export default function CommandPalette({
       }}
     >
       <div
+        ref={dialogRef}
         className="cmd-dialog"
         role="dialog"
         aria-modal="true"
@@ -839,6 +887,14 @@ export default function CommandPalette({
                         setLookupLoading(false);
                         setAudioUsInput('');
                         setAudioUkInput('');
+                        if (
+                          lastAutoPhoneticRef.current &&
+                          phoneticInput === lastAutoPhoneticRef.current
+                        ) {
+                          phoneticRef.current = '';
+                          lastAutoPhoneticRef.current = '';
+                          setPhoneticInput('');
+                        }
                         setLookupMessage(null);
                       }
                       setWordInput(nextVal);
@@ -936,6 +992,8 @@ export default function CommandPalette({
                     value={phoneticInput}
                     onChange={(e) => {
                       phoneticEditSeqRef.current += 1;
+                      phoneticRef.current = e.target.value;
+                      lastAutoPhoneticRef.current = '';
                       setPhoneticInput(e.target.value);
                     }}
                     placeholder="/nɪˈɡoʊ.ʃi.eɪt/"
