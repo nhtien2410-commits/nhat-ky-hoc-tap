@@ -2,7 +2,71 @@ import { getWordDedupKey, normalizeText } from './vocabUtils.js';
 
 const LINE_SEPARATOR_REGEX = /\s+[–—-]\s+|\s*:\s*|\s+[–—-]|[–—-]\s+/;
 const PASSAGE_TOKEN_REGEX = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
-const SENTENCE_SPLIT_REGEX = /[^.!?]+(?:[.!?]+|$)/g;
+const ABBREVIATIONS = new Set([
+  'mr',
+  'mrs',
+  'ms',
+  'dr',
+  'prof',
+  'sr',
+  'jr',
+  'inc',
+  'ltd',
+  'corp',
+  'co',
+  'dept',
+  'st',
+  'no',
+  'vs',
+  'etc',
+  'e.g',
+  'i.e',
+  'a.m',
+  'p.m',
+]);
+
+function getTokenBeforeDot(text, dotIndex) {
+  let start = dotIndex;
+  while (start > 0 && /[A-Za-z.]/.test(text[start - 1])) {
+    start -= 1;
+  }
+  return text.slice(start, dotIndex).replace(/^\.+/, '').toLowerCase();
+}
+
+function splitParagraphIntoSentences(paragraph) {
+  const sentences = [];
+  const terminatorRegex = /([.!?]+)(["'”’)\]]*)(?=\s+|$)/g;
+  let sentenceStart = 0;
+  let match = terminatorRegex.exec(paragraph);
+
+  while (match !== null) {
+    const punct = match[1];
+    const closing = match[2];
+    const endIndex = match.index + punct.length + closing.length;
+
+    if (punct === '.') {
+      const prevToken = getTokenBeforeDot(paragraph, match.index);
+      if (ABBREVIATIONS.has(prevToken)) {
+        match = terminatorRegex.exec(paragraph);
+        continue;
+      }
+    }
+
+    const chunk = paragraph.slice(sentenceStart, endIndex).trim();
+    if (chunk) {
+      sentences.push(chunk);
+    }
+    sentenceStart = endIndex;
+    match = terminatorRegex.exec(paragraph);
+  }
+
+  const tail = paragraph.slice(sentenceStart).trim();
+  if (tail) {
+    sentences.push(tail);
+  }
+
+  return sentences;
+}
 
 /**
  * Splits a single non-tab line into word, meaning, and optional example.
@@ -160,7 +224,7 @@ export function tokenizePassageWithVocab(passageText, savedWords = []) {
     const trimmedPara = paragraph.trim();
     if (!trimmedPara) continue;
 
-    const chunks = trimmedPara.match(SENTENCE_SPLIT_REGEX) || [];
+    const chunks = splitParagraphIntoSentences(trimmedPara);
     for (const chunk of chunks) {
       const sentenceText = chunk.trim();
       if (!sentenceText) continue;

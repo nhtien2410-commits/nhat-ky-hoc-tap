@@ -2552,14 +2552,21 @@
   outline: 2px solid var(--v-accent);
   outline-offset: 1px;
   background: var(--v-accent-soft);
+  color: var(--v-accent-text);
 }
 
 .vocab-reader-token.is-known.is-selected {
   outline-color: #059669;
+  background: #a7f3d0;
+  border-color: #10b981;
+  color: #064e3b;
 }
 
 [data-theme='dark'] .vocab-reader-token.is-known.is-selected {
   outline-color: #34d399;
+  background: rgba(16, 185, 129, 0.36);
+  border-color: #34d399;
+  color: #a7f3d0;
 }
 
 .vocab-reader-inspector {

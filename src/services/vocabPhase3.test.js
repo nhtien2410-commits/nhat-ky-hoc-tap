@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseBulkVocabInput,
+  recomputeBulkDuplicates,
   tokenizePassageWithVocab,
 } from './vocabBulk.js';
 
@@ -150,5 +151,73 @@ describe('Phase 3: Bulk vocab import & passage text extractor', () => {
 
     // Empty passage returns empty array
     assert.deepEqual(tokenizePassageWithVocab('   \n  ', saved), []);
+  });
+
+  it('recomputes duplicates when editing row partOfSpeech or unchecking the first duplicate row', () => {
+    const existing = [
+      { id: '1', word: 'invoice', partOfSpeech: 'noun', part: 'part5', meaning: 'hóa đơn' },
+    ];
+    const entries = [
+      { lineNumber: 1, word: 'invoice', meaning: 'lập hóa đơn', example: '', partOfSpeech: 'noun', part: 'part5', selected: true },
+      { lineNumber: 2, word: 'budget', meaning: 'ngân sách', example: '', partOfSpeech: 'noun', part: 'part5', selected: true },
+      { lineNumber: 3, word: 'budget', meaning: 'dự trù kinh phí', example: '', partOfSpeech: 'noun', part: 'part5', selected: true },
+    ];
+
+    const initial = recomputeBulkDuplicates(entries, existing);
+    assert.equal(initial[0].isDuplicate, true);
+    assert.equal(initial[0].duplicateReason, 'existing');
+    assert.equal(initial[1].isDuplicate, false);
+    assert.equal(initial[2].isDuplicate, true);
+    assert.equal(initial[2].duplicateReason, 'in-batch');
+
+    // (a) Changing POS resolves both existing and in-batch collisions
+    const posEdited = recomputeBulkDuplicates(
+      [
+        { ...entries[0], partOfSpeech: 'verb' },
+        entries[1],
+        { ...entries[2], partOfSpeech: 'verb' },
+      ],
+      existing
+    );
+    assert.equal(posEdited[0].isDuplicate, false);
+    assert.equal(posEdited[0].duplicateReason, null);
+    assert.equal(posEdited[2].isDuplicate, false);
+    assert.equal(posEdited[2].duplicateReason, null);
+
+    // (b) Unchecking first duplicate row promotes the second row to non-duplicate
+    const firstUnchecked = recomputeBulkDuplicates(
+      [
+        entries[0],
+        { ...entries[1], selected: false },
+        entries[2],
+      ],
+      existing
+    );
+    assert.equal(firstUnchecked[1].isDuplicate, false);
+    assert.equal(firstUnchecked[2].isDuplicate, false);
+    assert.equal(firstUnchecked[2].duplicateReason, null);
+  });
+
+  it('preserves full sentences containing TOEIC abbreviations, decimals, and emails', () => {
+    const saved = [
+      { id: '1', word: 'contract', partOfSpeech: 'noun', part: 'part7', meaning: 'hợp đồng' },
+      { id: '2', word: 'negotiate', partOfSpeech: 'verb', part: 'part3', meaning: 'đàm phán' },
+    ];
+    const passage =
+      'Mr. Smith from Acme Inc. will negotiate the contract, e.g. the $19.99 plan, at 9:00 a.m. sharp. Please email hr@company.com with questions! Is that clear?';
+    const sentences = tokenizePassageWithVocab(passage, saved);
+
+    assert.equal(sentences.length, 3);
+    assert.equal(
+      sentences[0].text,
+      'Mr. Smith from Acme Inc. will negotiate the contract, e.g. the $19.99 plan, at 9:00 a.m. sharp.'
+    );
+    assert.equal(sentences[1].text, 'Please email hr@company.com with questions!');
+    assert.equal(sentences[2].text, 'Is that clear?');
+
+    const matched = sentences[0].tokens
+      .filter((t) => t.matches.length > 0)
+      .map((t) => t.normalized);
+    assert.deepEqual(matched, ['negotiate', 'contract']);
   });
 });

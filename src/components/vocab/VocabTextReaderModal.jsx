@@ -179,8 +179,7 @@ export default function VocabTextReaderModal({
   };
 
   const handleTokenClick = (token, sentenceText) => {
-    lookupReqSeqRef.current += 1;
-    setLookupLoading(false);
+    cancelAsyncState();
     setLookupNotice(null);
     setSaveNotice(null);
     setFormError(null);
