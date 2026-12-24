@@ -426,10 +426,25 @@ export function mergeCloudVocabData(localWords, localNotes, remoteWords, remoteN
   };
 }
 
+const quickAddSyncQueues = new Map();
+
+function enqueueQuickAddSync(uid, task) {
+  const prev = quickAddSyncQueues.get(uid) || Promise.resolve();
+  const next = prev.catch(() => {}).then(task);
+  quickAddSyncQueues.set(uid, next);
+  next.finally(() => {
+    if (quickAddSyncQueues.get(uid) === next) {
+      quickAddSyncQueues.delete(uid);
+    }
+  });
+  return next;
+}
+
 /**
- * Safely syncs locally quick-added vocabulary to the cloud by fetching and merging
- * existing remote words & notes before writing. Never overwrites cloud data when
- * offline or when the remote fetch fails.
+ * Safely syncs locally quick-added vocabulary to the cloud by serializing writes
+ * per user ID, fetching remote words & notes first, and reading the latest local
+ * snapshot after the fetch resolves. Never overwrites cloud data when offline or
+ * when the remote fetch fails.
  */
 export async function syncQuickAddedVocabToCloud(
   uid,
@@ -438,8 +453,9 @@ export async function syncQuickAddedVocabToCloud(
   {
     fetchRemote,
     saveRemote,
+    getLatestLocal,
     onMerged,
-    isOnline = typeof navigator === 'undefined' ? true : navigator.onLine,
+    isOnline,
   } = {}
 ) {
   const safeLocalWords = Array.isArray(localWords) ? localWords : [];
@@ -455,85 +471,98 @@ export async function syncQuickAddedVocabToCloud(
     };
   }
 
-  if (!isOnline) {
-    return {
-      synced: false,
-      reason: 'offline',
-      words: safeLocalWords,
-      notes: safeLocalNotes,
-      merged: false,
-    };
-  }
+  return enqueueQuickAddSync(uid, async () => {
+    const online =
+      typeof isOnline === 'boolean'
+        ? isOnline
+        : typeof navigator === 'undefined'
+          ? true
+          : navigator.onLine;
 
-  let remote;
-  try {
-    remote = await fetchRemote(uid, { throwOnError: true });
-  } catch {
-    return {
-      synced: false,
-      reason: 'fetch_error',
-      words: safeLocalWords,
-      notes: safeLocalNotes,
-      merged: false,
-    };
-  }
+    if (!online) {
+      return {
+        synced: false,
+        reason: 'offline',
+        words: safeLocalWords,
+        notes: safeLocalNotes,
+        merged: false,
+      };
+    }
 
-  const hasRemoteData = Boolean(
-    remote &&
-      ((Array.isArray(remote.words) && remote.words.length > 0) ||
-        (Array.isArray(remote.notes) && remote.notes.length > 0))
-  );
-
-  if (hasRemoteData) {
-    const merged = mergeCloudVocabData(
-      safeLocalWords,
-      safeLocalNotes,
-      Array.isArray(remote.words) ? remote.words : [],
-      Array.isArray(remote.notes) ? remote.notes : []
-    );
-    const resolved =
-      typeof onMerged === 'function' ? onMerged(merged) || merged : merged;
-
+    let remote;
     try {
-      await saveRemote(uid, resolved.words, resolved.notes);
+      remote = await fetchRemote(uid, { throwOnError: true });
     } catch {
       return {
         synced: false,
-        reason: 'save_error',
+        reason: 'fetch_error',
+        words: safeLocalWords,
+        notes: safeLocalNotes,
+        merged: false,
+      };
+    }
+
+    const latest = typeof getLatestLocal === 'function' ? getLatestLocal() : null;
+    const currentLocalWords = Array.isArray(latest?.words) ? latest.words : safeLocalWords;
+    const currentLocalNotes = Array.isArray(latest?.notes) ? latest.notes : safeLocalNotes;
+
+    const hasRemoteData = Boolean(
+      remote &&
+        ((Array.isArray(remote.words) && remote.words.length > 0) ||
+          (Array.isArray(remote.notes) && remote.notes.length > 0))
+    );
+
+    if (hasRemoteData) {
+      const merged = mergeCloudVocabData(
+        currentLocalWords,
+        currentLocalNotes,
+        Array.isArray(remote.words) ? remote.words : [],
+        Array.isArray(remote.notes) ? remote.notes : []
+      );
+      const resolved =
+        typeof onMerged === 'function' ? onMerged(merged) || merged : merged;
+
+      try {
+        await saveRemote(uid, resolved.words, resolved.notes);
+      } catch {
+        return {
+          synced: false,
+          reason: 'save_error',
+          words: resolved.words,
+          notes: resolved.notes,
+          merged: true,
+        };
+      }
+
+      return {
+        synced: true,
+        reason: 'merged',
         words: resolved.words,
         notes: resolved.notes,
         merged: true,
       };
     }
 
+    try {
+      await saveRemote(uid, currentLocalWords, currentLocalNotes);
+    } catch {
+      return {
+        synced: false,
+        reason: 'save_error',
+        words: currentLocalWords,
+        notes: currentLocalNotes,
+        merged: false,
+      };
+    }
+
     return {
       synced: true,
-      reason: 'merged',
-      words: resolved.words,
-      notes: resolved.notes,
-      merged: true,
-    };
-  }
-
-  try {
-    await saveRemote(uid, safeLocalWords, safeLocalNotes);
-  } catch {
-    return {
-      synced: false,
-      reason: 'save_error',
-      words: safeLocalWords,
-      notes: safeLocalNotes,
+      reason: 'empty_remote',
+      words: currentLocalWords,
+      notes: currentLocalNotes,
       merged: false,
     };
-  }
-
-  return {
-    synced: true,
-    reason: 'empty_remote',
-    words: safeLocalWords,
-    notes: safeLocalNotes,
-    merged: false,
-  };
+  });
 }
 
 export function formatVietnameseDateTime(timestamp, now = Date.now()) {

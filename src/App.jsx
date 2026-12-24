@@ -41,7 +41,6 @@ import { emitCatPet } from './services/catPetBus';
 import {
   loadWordsWithCleanup,
   loadVocabNotes,
-  mergeCloudVocabData,
   saveVocabNotes,
   saveVocabWords,
   saveVocabFormPrefs,
@@ -732,23 +731,19 @@ export default function App() {
         syncQuickAddedVocabToCloud(activeUid, nextWords, localNotes, {
           fetchRemote: fetchRemoteVocabData,
           saveRemote: saveRemoteVocabData,
+          getLatestLocal: () => ({
+            words: loadWordsWithCleanup(activeUid).words,
+            notes: loadVocabNotes(activeUid),
+          }),
           onMerged: (merged) => {
-            const latestLocalWords = loadWordsWithCleanup(activeUid).words;
-            const latestLocalNotes = loadVocabNotes(activeUid);
-            const finalMerged = mergeCloudVocabData(
-              latestLocalWords,
-              latestLocalNotes,
-              merged.words,
-              merged.notes
-            );
-            saveVocabWords(finalMerged.words, activeUid);
-            saveVocabNotes(finalMerged.notes, activeUid);
+            saveVocabWords(merged.words, activeUid);
+            saveVocabNotes(merged.notes, activeUid);
             if (currentUserRef.current?.uid === activeUid) {
-              setVocabCount(finalMerged.words.length);
-              setDueVocabCount(getDueWords(finalMerged.words).length);
+              setVocabCount(merged.words.length);
+              setDueVocabCount(getDueWords(merged.words).length);
               setVocabExternalSyncSeq((prev) => prev + 1);
             }
-            return finalMerged;
+            return merged;
           },
         }).catch(console.warn);
       }

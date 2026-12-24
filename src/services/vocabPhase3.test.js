@@ -423,4 +423,140 @@ describe('Phase 3: Safe cloud sync for Ctrl+K quick-add', () => {
     assert.equal(res.synced, false);
     assert.equal(res.reason, 'save_error');
   });
+
+  it('serializes concurrent quick-adds on empty_remote and saves latest local state without stale overwrite', async () => {
+    const events = [];
+    const savedSnapshots = [];
+    let currentLocalWords = [];
+    let currentLocalNotes = [];
+
+    let releaseFirstFetch;
+    const firstFetchGate = new Promise((resolve) => {
+      releaseFirstFetch = resolve;
+    });
+    let fetchCount = 0;
+
+    const w1 = { id: 'w1', word: 'alpha', partOfSpeech: 'noun', part: 'part5', meaning: 'một', createdAt: 100, updatedAt: 100 };
+    const w2 = { id: 'w2', word: 'beta', partOfSpeech: 'noun', part: 'part5', meaning: 'hai', createdAt: 200, updatedAt: 200 };
+    const n1 = { id: 'n1', title: 'Note', content: 'Fresh note', createdAt: 150, updatedAt: 150 };
+
+    const fetchRemote = async () => {
+      fetchCount += 1;
+      const myFetch = fetchCount;
+      events.push(`fetch_start:${myFetch}`);
+      if (myFetch === 1) {
+        await firstFetchGate;
+      }
+      events.push(`fetch_end:${myFetch}`);
+      return null;
+    };
+
+    const saveRemote = async (_uid, words, notes) => {
+      events.push(`save:${words.map((w) => w.id).join(',')}`);
+      savedSnapshots.push({
+        wordIds: words.map((w) => w.id),
+        noteIds: notes.map((n) => n.id),
+      });
+    };
+
+    const getLatestLocal = () => ({
+      words: [...currentLocalWords],
+      notes: [...currentLocalNotes],
+    });
+
+    // Quick-add #1 starts with only w1 while fetch #1 hangs
+    currentLocalWords = [w1];
+    const p1 = syncQuickAddedVocabToCloud('user-seq', [w1], [], {
+      isOnline: true,
+      fetchRemote,
+      saveRemote,
+      getLatestLocal,
+    });
+
+    // While fetch #1 is in flight, user adds w2 and note n1, and triggers quick-add #2
+    currentLocalWords = [w2, w1];
+    currentLocalNotes = [n1];
+    const p2 = syncQuickAddedVocabToCloud('user-seq', [w2, w1], [n1], {
+      isOnline: true,
+      fetchRemote,
+      saveRemote,
+      getLatestLocal,
+    });
+
+    // Let fetch #1 resolve after w2 and n1 already exist locally
+    releaseFirstFetch();
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    assert.equal(r1.synced, true);
+    assert.equal(r2.synced, true);
+    // Strict per-uid serialization: fetch #2 cannot start until save #1 finishes
+    assert.deepEqual(events, [
+      'fetch_start:1',
+      'fetch_end:1',
+      'save:w2,w1',
+      'fetch_start:2',
+      'fetch_end:2',
+      'save:w2,w1',
+    ]);
+    // Neither write dropped w2 or n1
+    for (const snap of savedSnapshots) {
+      assert.deepEqual(snap.wordIds, ['w2', 'w1']);
+      assert.deepEqual(snap.noteIds, ['n1']);
+    }
+  });
+
+  it('does NOT resurrect a word deleted locally while fetchRemote is in flight on hasRemoteData', async () => {
+    const wDeleted = { id: 'w_del', word: 'ephemeral', partOfSpeech: 'noun', part: 'part5', meaning: 'tạm thời', createdAt: 200, updatedAt: 200 };
+    const wRemote = { id: 'w_rem', word: 'contract', partOfSpeech: 'noun', part: 'part7', meaning: 'hợp đồng', createdAt: 100, updatedAt: 100 };
+    const remoteNotes = [{ id: 'n_rem', title: 'Remote note', content: 'Keep me', createdAt: 90, updatedAt: 90 }];
+
+    let releaseFetch;
+    const fetchGate = new Promise((resolve) => {
+      releaseFetch = resolve;
+    });
+
+    // At t=0 local has wDeleted; while fetch is in flight, user deletes it locally
+    let liveLocalWords = [wDeleted];
+    let persisted = null;
+    let saved = null;
+
+    const p = syncQuickAddedVocabToCloud('user-del', [wDeleted], [], {
+      isOnline: true,
+      fetchRemote: async () => {
+        await fetchGate;
+        return { words: [wRemote], notes: remoteNotes };
+      },
+      getLatestLocal: () => ({
+        words: [...liveLocalWords],
+        notes: [],
+      }),
+      onMerged: (merged) => {
+        persisted = merged;
+        return merged;
+      },
+      saveRemote: async (_uid, words, notes) => {
+        saved = { words, notes };
+      },
+    });
+
+    // Simulate local deletion before remote fetch resolves
+    liveLocalWords = [];
+    releaseFetch();
+
+    const res = await p;
+    assert.equal(res.synced, true);
+    assert.equal(res.merged, true);
+    assert.deepEqual(
+      persisted.words.map((w) => w.id),
+      ['w_rem']
+    );
+    assert.deepEqual(
+      saved.words.map((w) => w.id),
+      ['w_rem']
+    );
+    assert.deepEqual(
+      saved.notes.map((n) => n.id),
+      ['n_rem']
+    );
+  });
 });
