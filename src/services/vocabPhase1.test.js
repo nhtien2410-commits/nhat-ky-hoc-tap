@@ -15,6 +15,7 @@ import {
 import { speakWord, stopSpeech } from './speechService.js';
 import { sanitizeWord, mergeCloudVocabData } from './vocabStorage.js';
 import { deduplicateWords } from './vocabUtils.js';
+import { buildCatMessage } from './catPetBus.js';
 
 describe('Phase 1: SRS, Dictionary, Speech & Schema compatibility', () => {
   it('advances SRS level on correct answer up to 5 and resets to 1 on wrong answer', () => {
@@ -378,5 +379,12 @@ describe('Phase 1: SRS, Dictionary, Speech & Schema compatibility', () => {
       globalThis.speechSynthesis = origSynth;
       globalThis.SpeechSynthesisUtterance = origUtterance;
     }
+  });
+
+  it('builds a Vietnamese cat pet reminder message for due SRS words', () => {
+    const msg = buildCatMessage('srs_due', { count: 7 });
+    assert.equal(typeof msg, 'string');
+    assert.ok(msg.includes('7'), `Expected message to contain "7", got: ${msg}`);
+    assert.match(msg, /từ/i);
   });
 });

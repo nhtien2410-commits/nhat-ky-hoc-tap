@@ -1544,11 +1544,343 @@
   }
 }
 
+/* ==========================================================================
+   PHASE 1 — IPA AUTO-FILL, US/UK PRONUNCIATION SPEAKERS & SRS GOLDEN TIME
+   ========================================================================== */
+
+@keyframes vocabSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vocab-spin {
+  animation: vocabSpin 0.8s linear infinite;
+}
+
+/* SRS Golden Time Banner inside Vocab3DStage */
+.vocab-srs-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.62rem 0.9rem;
+  border-radius: 13px;
+  border: 1.5px solid #d97706;
+  background: linear-gradient(135deg, #fef3c7 0%, #ffedd5 100%);
+  color: #78350f;
+  font-size: 0.84rem;
+  font-weight: 600;
+  box-shadow: 0 3px 0 rgba(217, 119, 6, 0.28);
+}
+
+.vocab-srs-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.vocab-srs-banner-icon {
+  flex-shrink: 0;
+}
+
+.vocab-srs-cta {
+  background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+  border-color: #78350f;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #78350f, 0 6px 14px -4px rgba(146, 64, 14, 0.45);
+}
+
+.vocab-srs-cta:hover:not(:disabled) {
+  background: linear-gradient(135deg, #92400e 0%, #78350f 100%);
+  border-color: #451a03;
+  box-shadow: 0 5px 0 #78350f, 0 10px 18px -4px rgba(146, 64, 14, 0.5);
+}
+
+.vocab-srs-cta:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #78350f;
+}
+
+.vocab-srs-done-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--v-emerald-border);
+  background: var(--v-emerald-soft);
+  color: var(--v-emerald-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .vocab-srs-banner {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(146, 64, 14, 0.46) 0%, rgba(120, 53, 15, 0.4) 100%);
+  color: #fef3c7;
+  box-shadow: 0 3px 0 rgba(217, 119, 6, 0.35);
+}
+
+[data-theme='dark'] .vocab-srs-cta {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  border-color: #d97706;
+  color: #291502;
+  box-shadow: 0 3px 0 #b45309, 0 6px 14px -4px rgba(245, 158, 11, 0.4);
+}
+
+[data-theme='dark'] .vocab-srs-cta:hover:not(:disabled) {
+  background: linear-gradient(135deg, #fcd34d 0%, #fbbf24 100%);
+  border-color: #d97706;
+  box-shadow: 0 5px 0 #b45309, 0 10px 18px -4px rgba(245, 158, 11, 0.48);
+}
+
+/* Word Input + Auto-fill IPA Button */
+.vocab-input-with-action {
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.vocab-input-with-action .vocab-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vocab-autofill-btn {
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--v-accent-border);
+  background: var(--v-accent-soft);
+  color: #115e59;
+  font-size: 0.76rem;
+  font-weight: 700;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+.vocab-autofill-btn:hover:not(:disabled) {
+  border-color: #0f766e;
+  background: rgba(13, 148, 136, 0.16);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='dark'] .vocab-autofill-btn {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+}
+
+[data-theme='dark'] .vocab-autofill-btn:hover:not(:disabled) {
+  border-color: #2dd4bf;
+  background: rgba(20, 184, 166, 0.24);
+}
+
+/* IPA Input + US/UK Speaker Group */
+.vocab-form-ipa {
+  flex: 0 0 275px;
+  min-width: 0;
+}
+
+.vocab-ipa-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.vocab-ipa-input {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+
+.vocab-speaker-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.vocab-speaker-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface);
+  color: #0f766e;
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.vocab-speaker-btn:hover:not(:disabled),
+.vocab-speaker-btn.is-playing {
+  border-color: #0f766e;
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+.vocab-speaker-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-theme='dark'] .vocab-speaker-btn {
+  color: #5eead4;
+}
+
+[data-theme='dark'] .vocab-speaker-btn:hover:not(:disabled),
+[data-theme='dark'] .vocab-speaker-btn.is-playing {
+  border-color: #2dd4bf;
+  background: rgba(20, 184, 166, 0.22);
+  color: #99f6e4;
+}
+
+/* Dictionary Lookup Notice */
+.vocab-lookup-notice {
+  margin-top: 0.7rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--v-accent-border);
+  background: var(--v-accent-soft);
+  color: #115e59;
+  font-size: 0.79rem;
+  font-weight: 600;
+}
+
+.vocab-lookup-notice.is-success {
+  border-color: var(--v-emerald-border);
+  background: var(--v-emerald-soft);
+  color: var(--v-emerald-text);
+}
+
+.vocab-lookup-notice.is-warn {
+  border-color: var(--v-amber-border);
+  background: var(--v-amber-soft);
+  color: var(--v-amber-text);
+}
+
+[data-theme='dark'] .vocab-lookup-notice.is-info {
+  color: #5eead4;
+}
+
+/* Due Filter Chip */
+.vocab-due-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.vocab-due-filter-chip.active {
+  background: #b45309;
+  border-color: #78350f;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .vocab-due-filter-chip.active {
+  background: #fbbf24;
+  border-color: #f59e0b;
+  color: #291502;
+}
+
+/* Word Card IPA, Actions & SRS Badges */
+.vocab-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.22rem;
+  flex-shrink: 0;
+}
+
+.vocab-word-ipa {
+  margin-top: 0.22rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #334155;
+}
+
+[data-theme='dark'] .vocab-word-ipa {
+  color: #cbd5e1;
+}
+
+.vocab-word-attempts {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.vocab-due-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid #f59e0b;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .vocab-due-pill {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+}
+
+/* SRS Level Badges (5 levels + New) — WCAG >= 4.5:1 Light & Dark */
+.srs-lv-0 { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+.srs-lv-1 { background: #ffedd5; color: #9a3412; border-color: #fed7aa; }
+.srs-lv-2 { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.srs-lv-3 { background: #e0f2fe; color: #075985; border-color: #bae6fd; }
+.srs-lv-4 { background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; }
+.srs-lv-5 { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+
+[data-theme='dark'] .srs-lv-0 { background: rgba(100, 116, 139, 0.24); color: #e2e8f0; border-color: rgba(148, 163, 184, 0.4); }
+[data-theme='dark'] .srs-lv-1 { background: rgba(249, 115, 22, 0.2); color: #fdba74; border-color: rgba(251, 146, 60, 0.45); }
+[data-theme='dark'] .srs-lv-2 { background: rgba(245, 158, 11, 0.2); color: #fde68a; border-color: rgba(251, 191, 36, 0.45); }
+[data-theme='dark'] .srs-lv-3 { background: rgba(14, 165, 233, 0.2); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); }
+[data-theme='dark'] .srs-lv-4 { background: rgba(139, 92, 246, 0.22); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.45); }
+[data-theme='dark'] .srs-lv-5 { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.45); }
+
+@media (max-width: 768px) {
+  .vocab-form-ipa {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .vocab-input-with-action {
+    flex-wrap: wrap;
+  }
+
+  .vocab-autofill-btn {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vocab-part-tile:hover,
   .vocab-word-card:hover,
   .vocab-btn:hover,
   .vocab-option-btn:hover {
     transform: none;
+  }
+  .vocab-spin {
+    animation: none;
   }
 }

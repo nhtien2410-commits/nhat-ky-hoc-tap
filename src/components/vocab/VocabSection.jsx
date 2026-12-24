@@ -19,6 +19,7 @@ import {
   saveVocabWords,
 } from '../../services/vocabStorage';
 import { findDuplicateWord, generateId } from '../../services/vocabUtils';
+import { computeNextSrs, getDueWords } from '../../services/vocabSrs';
 import Vocab3DStage from './Vocab3DStage';
 import VocabBackupModal from './VocabBackupModal';
 import VocabNotesView from './VocabNotesView';
@@ -41,6 +42,8 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
   const [focusSignal, setFocusSignal] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState('local');
   const [mascotSignal, setMascotSignal] = useState({ type: null, message: '', seq: 0 });
+  const [srsLaunchSeq, setSrsLaunchSeq] = useState(0);
+  const hasAnnouncedDueRef = useRef(false);
 
   const triggerMascot = useCallback((type, message) => {
     setMascotSignal((prev) => ({ type, message, seq: prev.seq + 1 }));
@@ -227,6 +230,14 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
     };
   }, [words, notes]);
 
+  const dueWords = useMemo(() => getDueWords(words), [words]);
+
+  useEffect(() => {
+    if (hasAnnouncedDueRef.current || dueWords.length === 0) return;
+    hasAnnouncedDueRef.current = true;
+    emitCatPet('srs_due', { count: dueWords.length });
+  }, [dueWords.length]);
+
   const handleAddWord = useCallback(
     (input) => {
       if (findDuplicateWord(wordsRef.current, input.word, input.partOfSpeech)) {
@@ -240,6 +251,12 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         part: input.part,
         meaning: input.meaning,
         example: input.example,
+        phonetic: typeof input.phonetic === 'string' ? input.phonetic.trim() : '',
+        audioUs: typeof input.audioUs === 'string' ? input.audioUs.trim() : '',
+        audioUk: typeof input.audioUk === 'string' ? input.audioUk.trim() : '',
+        srsLevel: 0,
+        nextReviewAt: null,
+        lastReviewedAt: null,
         correctCount: 0,
         wrongCount: 0,
         createdAt: now,
@@ -271,6 +288,18 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
               part: input.part,
               meaning: input.meaning,
               example: input.example,
+              phonetic:
+                typeof input.phonetic === 'string'
+                  ? input.phonetic.trim()
+                  : item.phonetic || '',
+              audioUs:
+                typeof input.audioUs === 'string'
+                  ? input.audioUs.trim()
+                  : item.audioUs || '',
+              audioUk:
+                typeof input.audioUk === 'string'
+                  ? input.audioUk.trim()
+                  : item.audioUk || '',
               updatedAt: Date.now(),
             }
           : item
@@ -285,17 +314,21 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
 
   const handleRecordQuizResult = useCallback(
     (wordId, isCorrect) => {
+      const now = Date.now();
       setWords((prev) =>
-        prev.map((item) =>
-          item.id === wordId
-            ? {
-                ...item,
-                correctCount: (item.correctCount || 0) + (isCorrect ? 1 : 0),
-                wrongCount: (item.wrongCount || 0) + (isCorrect ? 0 : 1),
-                updatedAt: Date.now(),
-              }
-            : item
-        )
+        prev.map((item) => {
+          if (item.id !== wordId) return item;
+          const nextSrs = computeNextSrs(item, isCorrect, now);
+          return {
+            ...item,
+            correctCount: (item.correctCount || 0) + (isCorrect ? 1 : 0),
+            wrongCount: (item.wrongCount || 0) + (isCorrect ? 0 : 1),
+            srsLevel: nextSrs.srsLevel,
+            nextReviewAt: nextSrs.nextReviewAt,
+            lastReviewedAt: nextSrs.lastReviewedAt,
+            updatedAt: now,
+          };
+        })
       );
       if (isCorrect) {
         triggerMascot('celebrate', 'Chuẩn xác! Quá đỉnh luôn!');
@@ -307,6 +340,11 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
     },
     [triggerMascot]
   );
+
+  const handleStartSrsReview = useCallback(() => {
+    setActiveSubTab('quiz');
+    setSrsLaunchSeq((prev) => prev + 1);
+  }, []);
 
   const handleCreateNote = useCallback(() => {
     const now = Date.now();
@@ -405,6 +443,8 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         onSelectPart={handleSelectPartFrom3D}
         partCounts={partCounts}
         stats={stats}
+        dueWordsCount={dueWords.length}
+        onStartSrsReview={handleStartSrsReview}
         cloudSyncStatus={cloudSyncStatus}
         onOpenBackup={() => setBackupOpen(true)}
         mascotSignal={mascotSignal}
@@ -426,6 +466,7 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
       {activeSubTab === 'quiz' && (
         <VocabQuizView
           words={words}
+          srsLaunchSeq={srsLaunchSeq}
           onRecordResult={handleRecordQuizResult}
           onGoToWords={handleGoToWords}
         />

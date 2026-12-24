@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   BookOpen,
   Brain,
+  CheckCircle2,
+  Clock,
   Cloud,
   CloudOff,
   Database,
@@ -26,6 +29,8 @@ export default function Vocab3DStage({
   onSelectPart,
   partCounts,
   stats,
+  dueWordsCount = 0,
+  onStartSrsReview,
   cloudSyncStatus,
   onOpenBackup,
   mascotSignal,
@@ -213,6 +218,30 @@ export default function Vocab3DStage({
             <span>Sao lưu JSON</span>
           </button>
         </div>
+
+        {dueWordsCount > 0 ? (
+          <div className="vocab-srs-banner" role="region" aria-label="Ôn tập Thời điểm vàng SRS">
+            <div className="vocab-srs-banner-text">
+              <Clock size={16} className="vocab-srs-banner-icon" aria-hidden="true" />
+              <span>
+                <strong>Thời điểm vàng:</strong> {dueWordsCount} từ cần ôn hôm nay
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onStartSrsReview}
+              className="vocab-btn vocab-btn-sm vocab-srs-cta"
+            >
+              <span>Ôn ngay</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : stats.totalWords > 0 ? (
+          <div className="vocab-srs-done-pill" role="status">
+            <CheckCircle2 size={15} aria-hidden="true" />
+            <span>Đã ôn xong toàn bộ từ hôm nay</span>
+          </div>
+        ) : null}
       </div>
 
       {/* Right: Interactive Three.js 3D Mascot & TOEIC Crystal Stage */}

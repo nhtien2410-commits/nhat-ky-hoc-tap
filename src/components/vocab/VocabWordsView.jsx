@@ -3,15 +3,22 @@ import {
   AlertTriangle,
   BookOpen,
   Check,
+  Clock,
   Layers,
+  Loader2,
   Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Volume2,
+  Wand2,
   X,
 } from 'lucide-react';
 import { create3DTiltHandlers } from '../../hooks/use3DTilt';
+import { lookupDictionaryEntry } from '../../services/dictionaryService';
+import { speakWord, stopSpeech } from '../../services/speechService';
+import { getSrsBadgeMeta, isWordDueForReview } from '../../services/vocabSrs';
 import {
   ASSIGNABLE_TOEIC_PARTS,
   PART_OF_SPEECH_LIST,
@@ -24,6 +31,7 @@ import {
   filterWords,
   findDuplicateWord,
   findWordsBySpelling,
+  normalizeText,
 } from '../../services/vocabUtils';
 import VocabConfirmDialog from './VocabConfirmDialog';
 
@@ -40,6 +48,8 @@ export default function VocabWordsView({
   const wordInputRef = useRef(null);
   const meaningInputRef = useRef(null);
   const cardRefs = useRef(new Map());
+  const lookupReqSeqRef = useRef(0);
+  const playingTimerRef = useRef(null);
 
   const initialPrefs = useMemo(() => loadVocabFormPrefs(), []);
 
@@ -48,6 +58,12 @@ export default function VocabWordsView({
   const [formPart, setFormPart] = useState(initialPrefs.part);
   const [meaning, setMeaning] = useState('');
   const [example, setExample] = useState('');
+  const [phonetic, setPhonetic] = useState('');
+  const [audioUs, setAudioUs] = useState('');
+  const [audioUk, setAudioUk] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupNotice, setLookupNotice] = useState(null);
+  const [playingKey, setPlayingKey] = useState(null);
 
   const [editingId, setEditingId] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -56,7 +72,16 @@ export default function VocabWordsView({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [posFilter, setPosFilter] = useState('all');
+  const [dueOnlyFilter, setDueOnlyFilter] = useState(false);
   const [deletingWord, setDeletingWord] = useState(null);
+
+  useEffect(() => {
+    return () => {
+      lookupReqSeqRef.current += 1;
+      if (playingTimerRef.current) window.clearTimeout(playingTimerRef.current);
+      stopSpeech();
+    };
+  }, []);
 
   // Sync formPart when activeSection changes from top tiles or 3D crystal click
   useEffect(() => {
@@ -101,10 +126,20 @@ export default function VocabWordsView({
     if (!duplicateMatch) setDuplicateBlocked(false);
   }, [duplicateMatch]);
 
-  const filteredWords = useMemo(
-    () => filterWords(words, searchQuery, posFilter, activeSection),
-    [words, searchQuery, posFilter, activeSection]
+  const sectionWords = useMemo(
+    () => filterWords(words, '', 'all', activeSection),
+    [words, activeSection]
   );
+
+  const dueCountInScope = useMemo(
+    () => sectionWords.filter((item) => isWordDueForReview(item)).length,
+    [sectionWords]
+  );
+
+  const filteredWords = useMemo(() => {
+    const base = filterWords(words, searchQuery, posFilter, activeSection);
+    return dueOnlyFilter ? base.filter((item) => isWordDueForReview(item)) : base;
+  }, [words, searchQuery, posFilter, activeSection, dueOnlyFilter]);
 
   const isInsideSpecificPart = VALID_ASSIGNABLE_TOEIC_PARTS.has(activeSection);
   const effectiveAddPart = isInsideSpecificPart
@@ -142,25 +177,120 @@ export default function VocabWordsView({
   };
 
   const clearTextFieldsAndFocus = () => {
+    lookupReqSeqRef.current += 1;
+    setLookupLoading(false);
+    setLookupNotice(null);
     setWord('');
     setMeaning('');
     setExample('');
+    setPhonetic('');
+    setAudioUs('');
+    setAudioUk('');
     setFormError(null);
     setDuplicateBlocked(false);
     wordInputRef.current?.focus();
   };
 
   const exitEditModeAndFocus = () => {
+    lookupReqSeqRef.current += 1;
+    setLookupLoading(false);
+    setLookupNotice(null);
     const savedPrefs = loadVocabFormPrefs();
     setEditingId(null);
     setWord('');
     setMeaning('');
     setExample('');
+    setPhonetic('');
+    setAudioUs('');
+    setAudioUk('');
     setPartOfSpeech(savedPrefs.partOfSpeech);
     setFormPart(isInsideSpecificPart ? activeSection : savedPrefs.part);
     setFormError(null);
     setDuplicateBlocked(false);
     wordInputRef.current?.focus();
+  };
+
+  const handleSpeak = async (text, accent, audioUrl, key) => {
+    const cleanText = String(text ?? '').trim();
+    if (!cleanText) return;
+    if (playingTimerRef.current) window.clearTimeout(playingTimerRef.current);
+    setPlayingKey(key);
+    const result = await speakWord(cleanText, { accent, audioUrl });
+    if (result === 'unsupported') {
+      setFeedbackBanner('Trình duyệt này chưa hỗ trợ phát âm tự động.');
+    }
+    playingTimerRef.current = window.setTimeout(() => {
+      setPlayingKey((prev) => (prev === key ? null : prev));
+      playingTimerRef.current = null;
+    }, 900);
+  };
+
+  const handleAutoFillIpa = async () => {
+    const cleanWord = word.trim();
+    if (!cleanWord) {
+      setLookupNotice({
+        type: 'warn',
+        text: 'Hãy nhập từ tiếng Anh trước khi tự điền IPA.',
+      });
+      wordInputRef.current?.focus();
+      return;
+    }
+
+    const reqSeq = ++lookupReqSeqRef.current;
+    setLookupLoading(true);
+    setLookupNotice(null);
+
+    const result = await lookupDictionaryEntry(cleanWord);
+    if (reqSeq !== lookupReqSeqRef.current) return;
+    setLookupLoading(false);
+
+    if (!result.ok) {
+      setLookupNotice({
+        type: 'warn',
+        text:
+          result.reason === 'not_found'
+            ? 'Chưa tìm thấy từ này trong từ điển — bạn vẫn có thể nhập tay bình thường.'
+            : 'Không kết nối được từ điển (hoặc quá thời gian) — bạn vẫn có thể nhập tay bình thường.',
+      });
+      return;
+    }
+
+    const filledParts = [];
+    if (result.phonetic) {
+      setPhonetic(result.phonetic);
+      filledParts.push('IPA');
+    }
+    if (result.audioUs) {
+      setAudioUs(result.audioUs);
+    }
+    if (result.audioUk) {
+      setAudioUk(result.audioUk);
+    }
+    if (result.audioUs || result.audioUk) {
+      filledParts.push('phát âm');
+    }
+    // Only fill example if empty; never overwrite meaning or remembered POS dropdown
+    if (!example.trim() && result.suggestedExample) {
+      setExample(result.suggestedExample);
+      filledParts.push('ví dụ');
+    }
+
+    const posHint =
+      result.suggestedPos && PART_OF_SPEECH_MAP[result.suggestedPos]
+        ? ` (gợi ý loại từ: ${PART_OF_SPEECH_MAP[result.suggestedPos].label})`
+        : '';
+
+    if (filledParts.length > 0) {
+      setLookupNotice({
+        type: 'success',
+        text: `Đã tự điền ${filledParts.join(', ')}${posHint}.`,
+      });
+    } else {
+      setLookupNotice({
+        type: 'info',
+        text: `Tìm thấy từ nhưng chưa có IPA/audio${posHint} — nút loa vẫn đọc bằng giọng trình duyệt.`,
+      });
+    }
   };
 
   const handleCancelDuplicate = () => {
@@ -203,6 +333,7 @@ export default function VocabWordsView({
       if (!isVisible) {
         setSearchQuery('');
         setPosFilter('all');
+        setDueOnlyFilter(false);
         if (activeSection !== 'all' && activeSection !== duplicateMatch.part) {
           onSelectSection(duplicateMatch.part);
         }
@@ -218,6 +349,9 @@ export default function VocabWordsView({
         part: formPart,
         meaning: cleanMeaning,
         example: cleanExample,
+        phonetic: phonetic.trim(),
+        audioUs: audioUs.trim(),
+        audioUk: audioUk.trim(),
       });
       if (!updated) {
         setDuplicateBlocked(true);
@@ -234,6 +368,9 @@ export default function VocabWordsView({
       part: effectiveAddPart,
       meaning: cleanMeaning,
       example: cleanExample,
+      phonetic: phonetic.trim(),
+      audioUs: audioUs.trim(),
+      audioUk: audioUk.trim(),
     });
 
     if (!added) {
@@ -249,12 +386,18 @@ export default function VocabWordsView({
   };
 
   const startEdit = (item) => {
+    lookupReqSeqRef.current += 1;
+    setLookupLoading(false);
+    setLookupNotice(null);
     setEditingId(item.id);
     setWord(item.word);
     setPartOfSpeech(item.partOfSpeech);
     setFormPart(item.part);
     setMeaning(item.meaning);
     setExample(item.example);
+    setPhonetic(item.phonetic || '');
+    setAudioUs(item.audioUs || '');
+    setAudioUk(item.audioUk || '');
     setFormError(null);
     setDuplicateBlocked(false);
     window.requestAnimationFrame(() => {
@@ -375,20 +518,45 @@ export default function VocabWordsView({
               <label htmlFor="vocab-word-input" className="vocab-label">
                 Từ tiếng Anh <span className="vocab-required">*</span>
               </label>
-              <input
-                ref={wordInputRef}
-                id="vocab-word-input"
-                name="word"
-                type="text"
-                value={word}
-                onChange={(e) => {
-                  setWord(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="Nhập từ tiếng Anh..."
-                autoComplete="off"
-                className="vocab-input"
-              />
+              <div className="vocab-input-with-action">
+                <input
+                  ref={wordInputRef}
+                  id="vocab-word-input"
+                  name="word"
+                  type="text"
+                  value={word}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (normalizeText(nextVal) !== normalizeText(word)) {
+                      lookupReqSeqRef.current += 1;
+                      setLookupLoading(false);
+                      setAudioUs('');
+                      setAudioUk('');
+                      if (lookupNotice) setLookupNotice(null);
+                    }
+                    setWord(nextVal);
+                    if (formError) setFormError(null);
+                  }}
+                  placeholder="Nhập từ tiếng Anh..."
+                  autoComplete="off"
+                  className="vocab-input"
+                />
+                <button
+                  type="button"
+                  onClick={handleAutoFillIpa}
+                  disabled={lookupLoading}
+                  className="vocab-btn vocab-btn-sm vocab-autofill-btn"
+                  title="Tự động tra phiên âm IPA và phát âm US/UK"
+                  aria-label="Tự điền IPA và phát âm từ từ điển"
+                >
+                  {lookupLoading ? (
+                    <Loader2 size={14} className="vocab-spin" aria-hidden="true" />
+                  ) : (
+                    <Wand2 size={14} aria-hidden="true" />
+                  )}
+                  <span>{lookupLoading ? 'Đang tra...' : 'Tự điền IPA'}</span>
+                </button>
+              </div>
             </div>
 
             <div className={showPartDropdownInForm ? 'vocab-col-2' : 'vocab-col-3'}>
@@ -453,6 +621,48 @@ export default function VocabWordsView({
           </div>
 
           <div className="vocab-form-bottom">
+            <div className="vocab-form-ipa">
+              <label htmlFor="vocab-ipa-input" className="vocab-label">
+                Phiên âm IPA <span style={{ fontWeight: 400, opacity: 0.7 }}>(tùy chọn)</span>
+              </label>
+              <div className="vocab-ipa-row">
+                <input
+                  id="vocab-ipa-input"
+                  name="phonetic"
+                  type="text"
+                  value={phonetic}
+                  onChange={(e) => setPhonetic(e.target.value)}
+                  placeholder="/ɪn.vɔɪs/"
+                  autoComplete="off"
+                  className="vocab-input vocab-ipa-input"
+                />
+                <div className="vocab-speaker-group">
+                  <button
+                    type="button"
+                    disabled={!word.trim()}
+                    onClick={() => handleSpeak(word, 'us', audioUs, 'form-us')}
+                    className={`vocab-speaker-btn ${playingKey === 'form-us' ? 'is-playing' : ''}`}
+                    title="Nghe thử giọng Anh-Mỹ (US)"
+                    aria-label="Nghe thử phát âm Anh-Mỹ"
+                  >
+                    <Volume2 size={13} aria-hidden="true" />
+                    <span>US</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!word.trim()}
+                    onClick={() => handleSpeak(word, 'uk', audioUk, 'form-uk')}
+                    className={`vocab-speaker-btn ${playingKey === 'form-uk' ? 'is-playing' : ''}`}
+                    title="Nghe thử giọng Anh-Anh (UK)"
+                    aria-label="Nghe thử phát âm Anh-Anh"
+                  >
+                    <Volume2 size={13} aria-hidden="true" />
+                    <span>UK</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="vocab-form-example">
               <label htmlFor="vocab-example-input" className="vocab-label">
                 Câu ví dụ <span style={{ fontWeight: 400, opacity: 0.7 }}>(không bắt buộc)</span>
@@ -483,6 +693,15 @@ export default function VocabWordsView({
               )}
             </button>
           </div>
+
+          {lookupNotice && (
+            <div
+              role="status"
+              className={`vocab-lookup-notice is-${lookupNotice.type}`}
+            >
+              <span>{lookupNotice.text}</span>
+            </div>
+          )}
 
           {duplicateMatch && (
             <div
@@ -639,6 +858,16 @@ export default function VocabWordsView({
                 />
               </div>
 
+              <button
+                type="button"
+                aria-pressed={dueOnlyFilter}
+                onClick={() => setDueOnlyFilter((prev) => !prev)}
+                className={`vocab-chip vocab-due-filter-chip ${dueOnlyFilter ? 'active' : ''}`}
+              >
+                <Clock size={13} aria-hidden="true" />
+                <span>Đến hạn ôn ({dueCountInScope})</span>
+              </button>
+
               <select
                 id="vocab-pos-filter"
                 name="vocabPosFilter"
@@ -671,15 +900,20 @@ export default function VocabWordsView({
           </div>
         ) : filteredWords.length === 0 ? (
           <div className="vocab-empty">
-            {searchQuery || posFilter !== 'all' ? (
+            {searchQuery || posFilter !== 'all' || dueOnlyFilter ? (
               <>
                 <h3>Không tìm thấy từ vựng phù hợp</h3>
-                <p>Thử đổi từ khóa tìm kiếm hoặc chọn lại loại từ.</p>
+                <p>
+                  {dueOnlyFilter
+                    ? 'Không có từ đến hạn ôn khớp với bộ lọc hiện tại.'
+                    : 'Thử đổi từ khóa tìm kiếm hoặc chọn lại loại từ.'}
+                </p>
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
                     setPosFilter('all');
+                    setDueOnlyFilter(false);
                   }}
                   className="vocab-btn vocab-btn-sm"
                   style={{ marginTop: '0.9rem' }}
@@ -705,9 +939,13 @@ export default function VocabWordsView({
             {filteredWords.map((item) => {
               const posMeta = PART_OF_SPEECH_MAP[item.partOfSpeech] || PART_OF_SPEECH_LIST[0];
               const partMeta = TOEIC_PART_MAP[item.part] || TOEIC_PART_MAP.part5;
+              const srsMeta = getSrsBadgeMeta(item.srsLevel);
+              const showDuePill = isWordDueForReview(item) && (item.srsLevel || 0) > 0;
               const totalAttempts = (item.correctCount || 0) + (item.wrongCount || 0);
               const isWeak = (item.wrongCount || 0) > (item.correctCount || 0);
               const isHighlighted = item.id === highlightedId;
+              const usKey = `${item.id}-us`;
+              const ukKey = `${item.id}-uk`;
 
               return (
                 <li
@@ -732,7 +970,27 @@ export default function VocabWordsView({
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', gap: '0.2rem', flexShrink: 0 }}>
+                      <div className="vocab-card-actions">
+                        <button
+                          type="button"
+                          onClick={() => handleSpeak(item.word, 'us', item.audioUs, usKey)}
+                          aria-label={`Phát âm ${item.word} giọng Anh-Mỹ`}
+                          title="Nghe phát âm Anh-Mỹ (US)"
+                          className={`vocab-speaker-btn ${playingKey === usKey ? 'is-playing' : ''}`}
+                        >
+                          <Volume2 size={13} aria-hidden="true" />
+                          <span>US</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSpeak(item.word, 'uk', item.audioUk, ukKey)}
+                          aria-label={`Phát âm ${item.word} giọng Anh-Anh`}
+                          title="Nghe phát âm Anh-Anh (UK)"
+                          className={`vocab-speaker-btn ${playingKey === ukKey ? 'is-playing' : ''}`}
+                        >
+                          <Volume2 size={13} aria-hidden="true" />
+                          <span>UK</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => startEdit(item)}
@@ -754,6 +1012,10 @@ export default function VocabWordsView({
                       </div>
                     </div>
 
+                    {item.phonetic && (
+                      <p className="vocab-word-ipa">{item.phonetic}</p>
+                    )}
+
                     <p className="vocab-word-meaning">{item.meaning}</p>
 
                     {item.example && (
@@ -761,14 +1023,25 @@ export default function VocabWordsView({
                     )}
                   </div>
 
-                  {totalAttempts > 0 && (
-                    <div className="vocab-word-footer">
-                      <span className="vocab-stat-ok">Đúng: {item.correctCount}</span>
-                      <span style={{ opacity: 0.4 }}>·</span>
-                      <span className="vocab-stat-err">Sai: {item.wrongCount}</span>
-                      {isWeak && <span className="vocab-weak-pill">Cần ôn thêm</span>}
-                    </div>
-                  )}
+                  <div className="vocab-word-footer">
+                    <span className={`vocab-badge vocab-srs-badge ${srsMeta.colorClass}`}>
+                      {srsMeta.label}
+                    </span>
+                    {showDuePill && (
+                      <span className="vocab-due-pill">
+                        <Clock size={11} aria-hidden="true" />
+                        <span>Đến hạn ôn</span>
+                      </span>
+                    )}
+                    {totalAttempts > 0 && (
+                      <span className="vocab-word-attempts">
+                        <span className="vocab-stat-ok">Đúng: {item.correctCount}</span>
+                        <span style={{ opacity: 0.4 }} aria-hidden="true"> · </span>
+                        <span className="vocab-stat-err">Sai: {item.wrongCount}</span>
+                      </span>
+                    )}
+                    {isWeak && <span className="vocab-weak-pill">Cần ôn thêm</span>}
+                  </div>
                 </li>
               );
             })}

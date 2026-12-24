@@ -54,6 +54,10 @@ export function buildCatMessage(type, detail = {}) {
       return pickRandom(DAY_COMPLETE_LINES);
     case 'welcome':
       return pickRandom(WELCOME_LINES);
+    case 'srs_due': {
+      const count = Number(detail.count) || 0;
+      return `Meow~ Có ${count} từ sắp quên rồi, ôn 2 phút với Meo nha!`;
+    }
     default:
       return 'Meow~ Cố lên nha!';
   }
@@ -66,7 +70,7 @@ export function emitCatPet(type, detail = {}) {
     mood:
       type === 'quiz_wrong'
         ? 'encourage'
-        : type === 'welcome'
+        : type === 'welcome' || type === 'srs_due'
           ? 'wave'
           : 'happy',
     timestamp: Date.now(),
