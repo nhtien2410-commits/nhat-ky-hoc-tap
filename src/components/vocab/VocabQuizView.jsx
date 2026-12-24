@@ -1,14 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
   BookPlus,
   Brain,
   CheckCircle2,
+  Clock,
+  Eye,
+  Headphones,
   Info,
   Play,
   RotateCcw,
   Trophy,
+  Volume2,
   XCircle,
 } from 'lucide-react';
 import {
@@ -17,11 +21,15 @@ import {
   TOEIC_PART_MAP,
 } from '../../services/vocabConstants';
 import {
+  checkTypedAnswer,
+  filterWordsByParts,
   generateQuizQuestions,
   generateRetryQuestions,
   getQuizEligibility,
   uniqueWordsByKey,
 } from '../../services/vocabQuiz';
+import { getDueWords } from '../../services/vocabSrs';
+import { speakWord, stopSpeech } from '../../services/speechService';
 import { celebrationManager } from '../../three/CelebrationEffects';
 
 const MODE_OPTIONS = [
@@ -40,6 +48,16 @@ const MODE_OPTIONS = [
     title: 'Kết hợp',
     desc: 'Trộn ngẫu nhiên cả hai chiều câu hỏi',
   },
+  {
+    value: 'cloze',
+    title: 'Điền vào câu (Cloze)',
+    desc: 'Đọc câu ví dụ có chỗ trống và gõ đúng từ TOEIC',
+  },
+  {
+    value: 'dictation',
+    title: 'Nghe & Gõ (Dictation)',
+    desc: 'Nghe phát âm US/UK rồi gõ lại chính tả chuẩn',
+  },
 ];
 
 const COUNT_OPTIONS = [
@@ -51,17 +69,38 @@ const COUNT_OPTIONS = [
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
-export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
+export default function VocabQuizView({
+  words,
+  srsLaunchSeq = 0,
+  onRecordResult,
+  onGoToWords,
+}) {
   const [phase, setPhase] = useState('setup');
   const [mode, setMode] = useState('en-vi');
   const [countOption, setCountOption] = useState(5);
   const [selectedParts, setSelectedParts] = useState([]);
+  const [dueOnly, setDueOnly] = useState(false);
+  const [srsBannerNotice, setSrsBannerNotice] = useState(null);
 
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState(null);
+  const [typedInput, setTypedInput] = useState('');
+  const [typedError, setTypedError] = useState(null);
   const [records, setRecords] = useState([]);
   const [isRetryRound, setIsRetryRound] = useState(false);
+
+  const [dictationAccent, setDictationAccent] = useState('us');
+  const [dictationRate, setDictationRate] = useState(1);
+  const [showDictationMeaning, setShowDictationMeaning] = useState(false);
+  const [playingKey, setPlayingKey] = useState(null);
+  const [audioNotice, setAudioNotice] = useState(null);
+
+  const speakReqSeqRef = useRef(0);
+  const playingTimerRef = useRef(null);
+  const typedInputRef = useRef(null);
+  const nextBtnRef = useRef(null);
+  const lastSrsLaunchSeqRef = useRef(0);
 
   const uniqueWords = useMemo(() => uniqueWordsByKey(words), [words]);
 
@@ -81,17 +120,110 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
     return counts;
   }, [uniqueWords]);
 
-  const baseEligibility = useMemo(
-    () => getQuizEligibility(uniqueWords, 'en-vi'),
-    [uniqueWords]
+  const dueWordsAll = useMemo(() => getDueWords(uniqueWords), [uniqueWords]);
+  const dueWordsInParts = useMemo(
+    () => getDueWords(filterWordsByParts(uniqueWords, selectedParts)),
+    [uniqueWords, selectedParts]
   );
+
   const modeEligibility = useMemo(
-    () => getQuizEligibility(uniqueWords, mode, selectedParts),
-    [uniqueWords, mode, selectedParts]
+    () => getQuizEligibility(uniqueWords, mode, selectedParts, { dueOnly }),
+    [uniqueWords, mode, selectedParts, dueOnly]
   );
 
   const currentQuestion = questions[currentIndex];
   const hasAnswered = selectedOptionId !== null;
+
+  const stopActiveSpeech = useCallback(() => {
+    speakReqSeqRef.current += 1;
+    if (playingTimerRef.current) {
+      window.clearTimeout(playingTimerRef.current);
+      playingTimerRef.current = null;
+    }
+    setPlayingKey(null);
+    setAudioNotice(null);
+    stopSpeech();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      speakReqSeqRef.current += 1;
+      if (playingTimerRef.current) {
+        window.clearTimeout(playingTimerRef.current);
+        playingTimerRef.current = null;
+      }
+      stopSpeech();
+    };
+  }, []);
+
+  const handleSpeak = useCallback(async (text, accent, audioUrl, key, rate = 1) => {
+    const cleanText = String(text ?? '').trim();
+    if (!cleanText) return;
+    const reqSeq = ++speakReqSeqRef.current;
+    if (playingTimerRef.current) {
+      window.clearTimeout(playingTimerRef.current);
+      playingTimerRef.current = null;
+    }
+    setAudioNotice(null);
+    setPlayingKey(key);
+    const result = await speakWord(cleanText, { accent, audioUrl, rate });
+    if (reqSeq !== speakReqSeqRef.current) return;
+    if (result === 'unsupported') {
+      setAudioNotice('Trình duyệt này chưa hỗ trợ phát âm tự động.');
+    }
+    if (playingTimerRef.current) {
+      window.clearTimeout(playingTimerRef.current);
+      playingTimerRef.current = null;
+    }
+    playingTimerRef.current = window.setTimeout(() => {
+      if (reqSeq !== speakReqSeqRef.current) return;
+      setPlayingKey((prev) => (prev === key ? null : prev));
+      playingTimerRef.current = null;
+    }, 900);
+  }, []);
+
+  const playQuestionAudio = useCallback(
+    (question, accent, rate = 1, keyPrefix = 'dict') => {
+      if (!question) return;
+      const audioUrl = accent === 'uk' ? question.audioUk : question.audioUs;
+      handleSpeak(question.word, accent, audioUrl, `${keyPrefix}-${accent}`, rate);
+    },
+    [handleSpeak]
+  );
+
+  // Sync when user clicks "Ôn ngay" on the SRS Golden Time banner
+  useEffect(() => {
+    if (srsLaunchSeq > 0 && srsLaunchSeq !== lastSrsLaunchSeqRef.current) {
+      lastSrsLaunchSeqRef.current = srsLaunchSeq;
+      stopActiveSpeech();
+      setSelectedParts([]);
+      setPhase('setup');
+      setIsRetryRound(false);
+      if (dueWordsAll.length > 0) {
+        setDueOnly(true);
+        setSrsBannerNotice(
+          `Đã bật hàng đợi ôn ${dueWordsAll.length} từ đến hạn hôm nay (ưu tiên từ quá hạn lâu nhất). Chọn chế độ rồi nhấn Bắt đầu làm bài!`
+        );
+      } else {
+        setDueOnly(false);
+        setSrsBannerNotice('Tuyệt vời! Bạn đã ôn xong tất cả từ đến hạn hôm nay.');
+      }
+    }
+  }, [srsLaunchSeq, dueWordsAll.length, stopActiveSpeech]);
+
+  // Focus input automatically when a Cloze or Dictation question opens
+  useEffect(() => {
+    if (
+      phase === 'playing' &&
+      currentQuestion &&
+      currentQuestion.questionType !== 'choice' &&
+      !hasAnswered
+    ) {
+      window.requestAnimationFrame(() => {
+        typedInputRef.current?.focus();
+      });
+    }
+  }, [phase, currentIndex, currentQuestion, hasAnswered]);
 
   const togglePart = (partVal) => {
     setSelectedParts((prev) =>
@@ -101,21 +233,38 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
     );
   };
 
+  const handleExitToSetup = useCallback(() => {
+    stopActiveSpeech();
+    setPhase('setup');
+    setTypedInput('');
+    setTypedError(null);
+    setShowDictationMeaning(false);
+  }, [stopActiveSpeech]);
+
   const startQuiz = () => {
     const generated = generateQuizQuestions(
       uniqueWords,
       mode,
       countOption,
       Math.random,
-      selectedParts
+      selectedParts,
+      { dueOnly }
     );
     if (generated.length === 0) return;
+    stopActiveSpeech();
     setQuestions(generated);
     setCurrentIndex(0);
     setSelectedOptionId(null);
+    setTypedInput('');
+    setTypedError(null);
+    setShowDictationMeaning(false);
     setRecords([]);
     setIsRetryRound(false);
     setPhase('playing');
+
+    if (generated[0].questionType === 'dictation') {
+      playQuestionAudio(generated[0], dictationAccent, dictationRate, 'dict-main');
+    }
   };
 
   const startRetryWrong = () => {
@@ -128,15 +277,23 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
       selectedParts
     );
     if (generated.length === 0) {
-      setPhase('setup');
+      handleExitToSetup();
       return;
     }
+    stopActiveSpeech();
     setQuestions(generated);
     setCurrentIndex(0);
     setSelectedOptionId(null);
+    setTypedInput('');
+    setTypedError(null);
+    setShowDictationMeaning(false);
     setRecords([]);
     setIsRetryRound(true);
     setPhase('playing');
+
+    if (generated[0].questionType === 'dictation') {
+      playQuestionAudio(generated[0], dictationAccent, dictationRate, 'dict-main');
+    }
   };
 
   const handleSelectOption = useCallback(
@@ -157,7 +314,45 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
     [currentQuestion, selectedOptionId, onRecordResult]
   );
 
+  const handleSubmitTyped = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (!currentQuestion || selectedOptionId !== null) return;
+      const trimmed = typedInput.trim();
+      if (!trimmed) {
+        setTypedError('Hãy nhập đáp án trước khi kiểm tra.');
+        typedInputRef.current?.focus();
+        return;
+      }
+
+      const baseCheck = checkTypedAnswer(trimmed, currentQuestion.correctAnswer);
+      const tokenCheck =
+        currentQuestion.questionType === 'cloze' && currentQuestion.matchedToken
+          ? checkTypedAnswer(trimmed, currentQuestion.matchedToken)
+          : { isCorrect: false };
+      const isCorrect = baseCheck.isCorrect || tokenCheck.isCorrect;
+
+      setTypedError(null);
+      setSelectedOptionId('typed');
+      onRecordResult(currentQuestion.wordId, isCorrect);
+      setRecords((prev) => [
+        ...prev,
+        {
+          question: currentQuestion,
+          selectedOptionId: 'typed',
+          selectedLabel: trimmed,
+          isCorrect,
+        },
+      ]);
+      window.requestAnimationFrame(() => {
+        nextBtnRef.current?.focus();
+      });
+    },
+    [currentQuestion, selectedOptionId, typedInput, onRecordResult]
+  );
+
   const handleNext = useCallback(() => {
+    stopActiveSpeech();
     if (currentIndex + 1 >= questions.length) {
       const correctNow = records.filter((r) => r.isCorrect).length;
       if (records.length > 0 && correctNow === records.length) {
@@ -170,32 +365,77 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
       setPhase('summary');
       return;
     }
-    setCurrentIndex((prev) => prev + 1);
+    const nextIdx = currentIndex + 1;
+    const nextQuestion = questions[nextIdx];
+    setCurrentIndex(nextIdx);
     setSelectedOptionId(null);
-  }, [currentIndex, questions.length, records]);
+    setTypedInput('');
+    setTypedError(null);
+    setShowDictationMeaning(false);
 
-  // Keyboard shortcuts during quiz (1-4 to pick, Enter to continue)
+    if (nextQuestion && nextQuestion.questionType === 'dictation') {
+      playQuestionAudio(nextQuestion, dictationAccent, dictationRate, 'dict-main');
+    }
+  }, [
+    stopActiveSpeech,
+    currentIndex,
+    questions,
+    records,
+    playQuestionAudio,
+    dictationAccent,
+    dictationRate,
+  ]);
+
+  // Keyboard shortcuts during quiz (1-4 for choices, R/Alt+R to replay dictation, Enter to continue)
   useEffect(() => {
     if (phase !== 'playing' || !currentQuestion) return;
 
     const handleKeyDown = (e) => {
       const target = e.target;
-      if (
+      const isEditable =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT')
+          target.tagName === 'SELECT');
+
+      if (
+        currentQuestion.questionType === 'dictation' &&
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.key.toLowerCase() === 'r'
       ) {
+        e.preventDefault();
+        playQuestionAudio(currentQuestion, dictationAccent, dictationRate, 'dict-main');
         return;
       }
 
-      if (!hasAnswered) {
+      if (isEditable) return;
+
+      if (
+        currentQuestion.questionType === 'dictation' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'r'
+      ) {
+        e.preventDefault();
+        playQuestionAudio(currentQuestion, dictationAccent, dictationRate, 'dict-main');
+        return;
+      }
+
+      if (!hasAnswered && currentQuestion.questionType === 'choice') {
         const idx = Number(e.key) - 1;
         if (idx >= 0 && idx < currentQuestion.options.length) {
           e.preventDefault();
           handleSelectOption(currentQuestion.options[idx]);
         }
-      } else if (e.key === 'Enter') {
+      } else if (
+        hasAnswered &&
+        e.key === 'Enter' &&
+        target?.tagName !== 'BUTTON' &&
+        target?.tagName !== 'A'
+      ) {
         e.preventDefault();
         handleNext();
       }
@@ -203,44 +443,59 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [phase, currentQuestion, hasAnswered, handleSelectOption, handleNext]);
+  }, [
+    phase,
+    currentQuestion,
+    hasAnswered,
+    handleSelectOption,
+    handleNext,
+    playQuestionAudio,
+    dictationAccent,
+    dictationRate,
+  ]);
 
-  // Gate when globally < 4 unique meanings
-  if (phase === 'setup' && !baseEligibility.eligible) {
+  const renderSpeakerButtons = (question, keyPrefix = 'q') => (
+    <div className="vocab-quiz-speakers">
+      <button
+        type="button"
+        onClick={() =>
+          handleSpeak(question.word, 'us', question.audioUs, `${keyPrefix}-us`)
+        }
+        aria-label={`Phát âm ${question.word} giọng Anh-Mỹ`}
+        title="Nghe phát âm Anh-Mỹ (US)"
+        className={`vocab-speaker-btn ${playingKey === `${keyPrefix}-us` ? 'is-playing' : ''}`}
+      >
+        <Volume2 size={13} aria-hidden="true" />
+        <span>US</span>
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          handleSpeak(question.word, 'uk', question.audioUk, `${keyPrefix}-uk`)
+        }
+        aria-label={`Phát âm ${question.word} giọng Anh-Anh`}
+        title="Nghe phát âm Anh-Anh (UK)"
+        className={`vocab-speaker-btn ${playingKey === `${keyPrefix}-uk` ? 'is-playing' : ''}`}
+      >
+        <Volume2 size={13} aria-hidden="true" />
+        <span>UK</span>
+      </button>
+    </div>
+  );
+
+  // Empty gate when user has 0 words at all
+  if (phase === 'setup' && uniqueWords.length === 0) {
     return (
       <section className="vocab-quiz-wrap">
         <div className="vocab-empty">
           <div className="vocab-empty-icon">
             <Brain size={26} aria-hidden="true" />
           </div>
-          <h3>Cần thêm từ vựng để làm trắc nghiệm</h3>
+          <h3>Cần thêm từ vựng để bắt đầu luyện tập</h3>
           <p>
-            Bạn cần lưu ít nhất <strong>4 từ vựng có nghĩa tiếng Việt khác nhau</strong> để
-            tạo câu hỏi trắc nghiệm 4 đáp án.
+            Hãy thêm ít nhất <strong>1 từ vựng</strong> để luyện Điền vào câu / Nghe &amp; Gõ,
+            hoặc <strong>4 từ có nghĩa khác nhau</strong> để làm trắc nghiệm 4 đáp án.
           </p>
-
-          <div style={{ width: '100%', maxWidth: 280, marginTop: '1.1rem' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '0.76rem',
-                color: 'var(--text-secondary)',
-                marginBottom: '0.35rem',
-              }}
-            >
-              <span>Tiến độ sẵn sàng</span>
-              <span>{baseEligibility.uniqueMeaningCount} / 4 nghĩa khác nhau</span>
-            </div>
-            <div className="vocab-progress-track">
-              <div
-                className="vocab-progress-fill"
-                style={{
-                  width: `${Math.min(100, (baseEligibility.uniqueMeaningCount / 4) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
 
           <button
             type="button"
@@ -267,14 +522,22 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
         <div className="vocab-card" style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
           <div>
             <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)' }}>
-              Luyện tập trắc nghiệm TOEIC
+              Luyện tập TOEIC thực chiến
             </h3>
             <p style={{ marginTop: '0.25rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Từ bạn hay trả lời sai sẽ tự động xuất hiện thường xuyên hơn để ôn chắc.
+              Hỗ trợ trắc nghiệm, điền từ vào câu (Cloze), nghe gõ chính tả (Dictation) và ôn tập
+              theo thời điểm vàng SRS.
             </p>
           </div>
 
-          {/* Part Multi-Select */}
+          {srsBannerNotice && (
+            <div role="status" className="vocab-srs-setup-notice">
+              <Clock size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <span>{srsBannerNotice}</span>
+            </div>
+          )}
+
+          {/* Part Multi-Select + SRS Due Queue Toggle */}
           <div>
             <div className="vocab-section-header">
               <span className="vocab-label" style={{ marginBottom: 0 }}>
@@ -310,6 +573,26 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
                   </button>
                 );
               })}
+            </div>
+
+            <div className="vocab-srs-setup-row">
+              <button
+                type="button"
+                onClick={() => {
+                  setDueOnly((prev) => !prev);
+                  setSrsBannerNotice(null);
+                }}
+                aria-pressed={dueOnly}
+                className={`vocab-chip vocab-due-filter-chip ${dueOnly ? 'active' : ''}`}
+              >
+                <Clock size={14} aria-hidden="true" />
+                <span>Chỉ ôn từ đến hạn hôm nay ({dueWordsInParts.length})</span>
+              </button>
+              {dueOnly && (
+                <span className="vocab-section-sub">
+                  Ưu tiên các từ quá hạn lâu nhất trước.
+                </span>
+              )}
             </div>
 
             {modeEligibility.usesFallbackDistractors && (
@@ -390,6 +673,31 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
           </div>
 
           {!modeEligibility.eligible &&
+            modeEligibility.reason === 'insufficient-meanings' && (
+              <div role="alert" className="vocab-alert" style={{ marginTop: 0 }}>
+                <div className="vocab-alert-body">
+                  <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                  <span>
+                    Chế độ trắc nghiệm 4 đáp án cần ít nhất 4 nghĩa tiếng Việt khác nhau (hiện có{' '}
+                    <strong>{modeEligibility.uniqueMeaningCount}/4</strong>). Bạn có thể thêm từ
+                    mới hoặc chuyển sang <strong>Điền vào câu (Cloze)</strong> /{' '}
+                    <strong>Nghe &amp; Gõ (Dictation)</strong>.
+                  </span>
+                </div>
+                <div className="vocab-alert-actions">
+                  <button
+                    type="button"
+                    onClick={onGoToWords}
+                    className="vocab-btn vocab-btn-sm"
+                  >
+                    <BookPlus size={14} aria-hidden="true" />
+                    <span>Thêm từ vựng</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+          {!modeEligibility.eligible &&
             modeEligibility.reason === 'empty-part-selection' && (
               <div role="alert" className="vocab-alert" style={{ marginTop: 0 }}>
                 <div className="vocab-alert-body">
@@ -398,6 +706,42 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
                     Chưa có từ vựng nào thuộc Part đã chọn. Hãy chọn Part khác, chọn{' '}
                     <strong>Tất cả</strong>, hoặc thêm từ mới.
                   </span>
+                </div>
+              </div>
+            )}
+
+          {!modeEligibility.eligible &&
+            modeEligibility.reason === 'no-due-words' && (
+              <div role="alert" className="vocab-alert" style={{ marginTop: 0 }}>
+                <div className="vocab-alert-body">
+                  <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                  <span>
+                    Không có từ nào đến hạn ôn trong phạm vi đã chọn. Hãy tắt chip{' '}
+                    <strong>Chỉ ôn từ đến hạn hôm nay</strong> hoặc chọn thêm Part khác.
+                  </span>
+                </div>
+              </div>
+            )}
+
+          {!modeEligibility.eligible &&
+            modeEligibility.reason === 'no-cloze-examples' && (
+              <div role="alert" className="vocab-alert" style={{ marginTop: 0 }}>
+                <div className="vocab-alert-body">
+                  <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                  <span>
+                    Chưa có từ nào trong phạm vi này có câu ví dụ chứa chính từ cần học. Hãy bổ
+                    sung câu ví dụ ở tab Từ vựng hoặc thử chế độ <strong>Nghe &amp; Gõ</strong>.
+                  </span>
+                </div>
+                <div className="vocab-alert-actions">
+                  <button
+                    type="button"
+                    onClick={onGoToWords}
+                    className="vocab-btn vocab-btn-sm"
+                  >
+                    <BookPlus size={14} aria-hidden="true" />
+                    <span>Bổ sung câu ví dụ</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -439,22 +783,42 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
     const progressPercent =
       ((currentIndex + (hasAnswered ? 1 : 0)) / questions.length) * 100;
     const latestRecord = hasAnswered ? records[records.length - 1] : null;
+    const isCloze = currentQuestion.questionType === 'cloze';
+    const isDictation = currentQuestion.questionType === 'dictation';
+    const isChoice = currentQuestion.questionType === 'choice';
+
+    let headerLabel = 'Chọn nghĩa tiếng Việt đúng';
+    if (isChoice && currentQuestion.direction === 'vi-en') {
+      headerLabel = 'Chọn từ tiếng Anh đúng';
+    } else if (isCloze) {
+      headerLabel = 'Điền từ tiếng Anh thích hợp vào chỗ trống';
+    } else if (isDictation) {
+      headerLabel = 'Nghe phát âm và gõ lại đúng chính tả';
+    }
+
+    const clozeParts = isCloze ? currentQuestion.clozeSentence.split('_____') : [];
 
     return (
       <section className="vocab-quiz-wrap">
         <div className="vocab-section-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '0.92rem', fontWeight: 800 }}>
               Câu {currentIndex + 1} / {questions.length}
             </span>
             {isRetryRound && <span className="vocab-weak-pill">Ôn câu sai</span>}
+            {dueOnly && !isRetryRound && (
+              <span className="vocab-due-pill">
+                <Clock size={11} aria-hidden="true" />
+                <span>SRS</span>
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <span className="vocab-badge pos-verb">Đúng: {correctSoFar}</span>
             <button
               type="button"
-              onClick={() => setPhase('setup')}
+              onClick={handleExitToSetup}
               className="vocab-btn vocab-btn-sm"
             >
               Thoát
@@ -468,7 +832,7 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
           aria-valuenow={Math.round(progressPercent)}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Tiến độ bài trắc nghiệm"
+          aria-label="Tiến độ bài luyện tập"
         >
           <div className="vocab-progress-fill" style={{ width: `${progressPercent}%` }} />
         </div>
@@ -484,9 +848,7 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
                 color: 'var(--text-secondary)',
               }}
             >
-              {currentQuestion.direction === 'en-vi'
-                ? 'Chọn nghĩa tiếng Việt đúng'
-                : 'Chọn từ tiếng Anh đúng'}
+              {headerLabel}
             </span>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {posMeta && (
@@ -498,41 +860,256 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
             </div>
           </div>
 
-          <p className="vocab-quiz-prompt">{currentQuestion.prompt}</p>
+          {audioNotice && (
+            <div role="status" className="vocab-quiz-audio-notice">
+              <span>{audioNotice}</span>
+            </div>
+          )}
 
-          <div className="vocab-options-list">
-            {currentQuestion.options.map((option, idx) => {
-              const isSelected = selectedOptionId === option.id;
-              let stateClass = '';
-              if (hasAnswered) {
-                if (option.isCorrect) stateClass = 'correct';
-                else if (isSelected) stateClass = 'wrong';
-                else stateClass = 'muted';
-              }
+          {/* CHOICE MODE */}
+          {isChoice && (
+            <>
+              <div className="vocab-quiz-prompt-row">
+                <p className="vocab-quiz-prompt">{currentQuestion.prompt}</p>
+                {currentQuestion.direction === 'en-vi' &&
+                  renderSpeakerButtons(currentQuestion, 'prompt')}
+              </div>
 
-              return (
+              <div className="vocab-options-list">
+                {currentQuestion.options.map((option, idx) => {
+                  const isSelected = selectedOptionId === option.id;
+                  let stateClass = '';
+                  if (hasAnswered) {
+                    if (option.isCorrect) stateClass = 'correct';
+                    else if (isSelected) stateClass = 'wrong';
+                    else stateClass = 'muted';
+                  }
+
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      disabled={hasAnswered}
+                      onClick={() => handleSelectOption(option)}
+                      className={`vocab-option-btn ${stateClass}`}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <span className="vocab-option-key">{OPTION_LETTERS[idx]}</span>
+                        <span>{option.label}</span>
+                      </div>
+                      {hasAnswered && option.isCorrect && (
+                        <CheckCircle2 size={19} aria-hidden="true" />
+                      )}
+                      {hasAnswered && isSelected && !option.isCorrect && (
+                        <XCircle size={19} aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* CLOZE MODE */}
+          {isCloze && (
+            <div className="vocab-cloze-panel">
+              <p className="vocab-cloze-sentence">
+                {clozeParts.map((part, idx) => (
+                  <React.Fragment key={idx}>
+                    {part}
+                    {idx < clozeParts.length - 1 && (
+                      <span
+                        className={`vocab-cloze-blank ${
+                          hasAnswered
+                            ? latestRecord?.isCorrect
+                              ? 'is-correct'
+                              : 'is-wrong'
+                            : ''
+                        }`}
+                      >
+                        {hasAnswered
+                          ? currentQuestion.matchedToken || currentQuestion.correctAnswer
+                          : '_____'}
+                      </span>
+                    )}
+                  </React.Fragment>
+                ))}
+              </p>
+
+              <p className="vocab-cloze-hint">
+                <span>Gợi ý nghĩa:</span> <strong>{currentQuestion.meaning}</strong>
+              </p>
+
+              <form onSubmit={handleSubmitTyped} className="vocab-typed-form" noValidate>
+                <label htmlFor="vocab-typed-answer" className="sr-only">
+                  Nhập từ tiếng Anh cần điền
+                </label>
+                <div className="vocab-typed-row">
+                  <input
+                    ref={typedInputRef}
+                    id="vocab-typed-answer"
+                    type="text"
+                    value={typedInput}
+                    disabled={hasAnswered}
+                    onChange={(e) => {
+                      setTypedInput(e.target.value);
+                      if (typedError) setTypedError(null);
+                    }}
+                    placeholder="Gõ từ tiếng Anh và nhấn Enter..."
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="vocab-input vocab-typed-input"
+                  />
+                  {!hasAnswered && (
+                    <button type="submit" className="vocab-btn vocab-btn-primary">
+                      Kiểm tra
+                    </button>
+                  )}
+                </div>
+                {typedError && (
+                  <p role="alert" className="vocab-form-error" style={{ marginTop: 0 }}>
+                    {typedError}
+                  </p>
+                )}
+              </form>
+            </div>
+          )}
+
+          {/* DICTATION MODE */}
+          {isDictation && (
+            <div className="vocab-dictation-panel">
+              <div className="vocab-dictation-main">
                 <button
-                  key={option.id}
                   type="button"
-                  disabled={hasAnswered}
-                  onClick={() => handleSelectOption(option)}
-                  className={`vocab-option-btn ${stateClass}`}
+                  onClick={() =>
+                    playQuestionAudio(
+                      currentQuestion,
+                      dictationAccent,
+                      dictationRate,
+                      'dict-main'
+                    )
+                  }
+                  className={`vocab-btn vocab-btn-primary vocab-dictation-play-btn ${
+                    playingKey === `dict-main-${dictationAccent}` ? 'is-playing' : ''
+                  }`}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <span className="vocab-option-key">{OPTION_LETTERS[idx]}</span>
-                    <span>{option.label}</span>
-                  </div>
-                  {hasAnswered && option.isCorrect && (
-                    <CheckCircle2 size={19} aria-hidden="true" />
-                  )}
-                  {hasAnswered && isSelected && !option.isCorrect && (
-                    <XCircle size={19} aria-hidden="true" />
-                  )}
+                  <Headphones size={20} aria-hidden="true" />
+                  <span>Nghe phát âm</span>
+                  <kbd className="vocab-dictation-kbd">R</kbd>
                 </button>
-              );
-            })}
-          </div>
 
+                <div className="vocab-dictation-controls">
+                  <div className="vocab-segmented" role="group" aria-label="Chọn giọng phát âm">
+                    <button
+                      type="button"
+                      aria-pressed={dictationAccent === 'us'}
+                      onClick={() => {
+                        setDictationAccent('us');
+                        playQuestionAudio(currentQuestion, 'us', dictationRate, 'dict-main');
+                      }}
+                      className={`vocab-segmented-btn ${dictationAccent === 'us' ? 'active' : ''}`}
+                    >
+                      US
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={dictationAccent === 'uk'}
+                      onClick={() => {
+                        setDictationAccent('uk');
+                        playQuestionAudio(currentQuestion, 'uk', dictationRate, 'dict-main');
+                      }}
+                      className={`vocab-segmented-btn ${dictationAccent === 'uk' ? 'active' : ''}`}
+                    >
+                      UK
+                    </button>
+                  </div>
+
+                  <div className="vocab-segmented" role="group" aria-label="Chọn tốc độ đọc">
+                    <button
+                      type="button"
+                      aria-pressed={dictationRate === 0.85}
+                      onClick={() => {
+                        setDictationRate(0.85);
+                        playQuestionAudio(currentQuestion, dictationAccent, 0.85, 'dict-main');
+                      }}
+                      className={`vocab-segmented-btn ${dictationRate === 0.85 ? 'active' : ''}`}
+                    >
+                      0.85x
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={dictationRate === 1}
+                      onClick={() => {
+                        setDictationRate(1);
+                        playQuestionAudio(currentQuestion, dictationAccent, 1, 'dict-main');
+                      }}
+                      className={`vocab-segmented-btn ${dictationRate === 1 ? 'active' : ''}`}
+                    >
+                      1.0x
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-pressed={showDictationMeaning}
+                    onClick={() => setShowDictationMeaning((prev) => !prev)}
+                    className="vocab-btn vocab-btn-sm"
+                  >
+                    <Eye size={14} aria-hidden="true" />
+                    <span>{showDictationMeaning ? 'Ẩn gợi ý' : 'Gợi ý nghĩa'}</span>
+                  </button>
+                </div>
+
+                {showDictationMeaning && (
+                  <p className="vocab-hint-box">
+                    Nghĩa tiếng Việt: <strong>{currentQuestion.meaning}</strong>
+                  </p>
+                )}
+
+                <p className="vocab-section-sub">
+                  Nhấn <kbd className="vocab-kbd">Alt + R</kbd> khi đang gõ (hoặc{' '}
+                  <kbd className="vocab-kbd">R</kbd>) để nghe lại nhanh.
+                </p>
+              </div>
+
+              <form onSubmit={handleSubmitTyped} className="vocab-typed-form" noValidate>
+                <label htmlFor="vocab-typed-answer" className="sr-only">
+                  Gõ lại từ tiếng Anh bạn vừa nghe
+                </label>
+                <div className="vocab-typed-row">
+                  <input
+                    ref={typedInputRef}
+                    id="vocab-typed-answer"
+                    type="text"
+                    value={typedInput}
+                    disabled={hasAnswered}
+                    onChange={(e) => {
+                      setTypedInput(e.target.value);
+                      if (typedError) setTypedError(null);
+                    }}
+                    placeholder="Gõ từ bạn vừa nghe và nhấn Enter..."
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="vocab-input vocab-typed-input"
+                  />
+                  {!hasAnswered && (
+                    <button type="submit" className="vocab-btn vocab-btn-primary">
+                      Kiểm tra
+                    </button>
+                  )}
+                </div>
+                {typedError && (
+                  <p role="alert" className="vocab-form-error" style={{ marginTop: 0 }}>
+                    {typedError}
+                  </p>
+                )}
+              </form>
+            </div>
+          )}
+
+          {/* FEEDBACK PANEL */}
           {hasAnswered && latestRecord && (
             <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div
@@ -541,19 +1118,70 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
                   latestRecord.isCorrect ? 'correct' : 'wrong'
                 }`}
               >
-                <p style={{ fontWeight: 700 }}>
-                  {latestRecord.isCorrect
-                    ? 'Chính xác! Rất tốt.'
-                    : `Chưa đúng. Đáp án đúng là: ${currentQuestion.correctAnswer}`}
-                </p>
+                <div className="vocab-feedback-head">
+                  <div>
+                    <p style={{ fontWeight: 700 }}>
+                      {latestRecord.isCorrect
+                        ? 'Chính xác! Rất tốt.'
+                        : isChoice
+                          ? `Chưa đúng. Đáp án đúng là: ${currentQuestion.correctAnswer}`
+                          : 'Chưa đúng chính tả. Cùng so sánh nhé:'}
+                    </p>
+                    {(isDictation || (isChoice && currentQuestion.direction === 'vi-en')) && (
+                      <p className="vocab-feedback-word-meta">
+                        <strong>{currentQuestion.word}</strong>
+                        {currentQuestion.phonetic && (
+                          <span className="vocab-feedback-ipa"> {currentQuestion.phonetic}</span>
+                        )}
+                        <span> — {currentQuestion.meaning}</span>
+                      </p>
+                    )}
+                    {isCloze && currentQuestion.phonetic && (
+                      <p className="vocab-feedback-word-meta">
+                        <strong>{currentQuestion.word}</strong>
+                        <span className="vocab-feedback-ipa"> {currentQuestion.phonetic}</span>
+                        {currentQuestion.matchedToken &&
+                          currentQuestion.matchedToken.toLowerCase() !==
+                            currentQuestion.correctAnswer.toLowerCase() && (
+                            <span> (trong câu: {currentQuestion.matchedToken})</span>
+                          )}
+                      </p>
+                    )}
+                  </div>
+
+                  {renderSpeakerButtons(currentQuestion, 'feedback')}
+                </div>
+
+                {!latestRecord.isCorrect && !isChoice && (
+                  <div className="vocab-typed-compare">
+                    <div className="vocab-compare-row is-wrong">
+                      <span>Bạn gõ:</span>
+                      <strong>{latestRecord.selectedLabel}</strong>
+                    </div>
+                    <div className="vocab-compare-row is-correct">
+                      <span>Đáp án đúng:</span>
+                      <strong>
+                        {currentQuestion.correctAnswer}
+                        {isCloze &&
+                        currentQuestion.matchedToken &&
+                        currentQuestion.matchedToken.toLowerCase() !==
+                          currentQuestion.correctAnswer.toLowerCase()
+                          ? ` (${currentQuestion.matchedToken})`
+                          : ''}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+
                 {currentQuestion.example && (
-                  <p style={{ marginTop: '0.35rem', fontSize: '0.78rem', fontStyle: 'italic' }}>
+                  <p style={{ marginTop: '0.45rem', fontSize: '0.78rem', fontStyle: 'italic' }}>
                     Ví dụ: &ldquo;{currentQuestion.example}&rdquo;
                   </p>
                 )}
               </div>
 
               <button
+                ref={nextBtnRef}
                 type="button"
                 onClick={handleNext}
                 className="vocab-btn vocab-btn-primary"
@@ -591,7 +1219,7 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
           <Trophy size={26} aria-hidden="true" />
         </div>
         <h3 style={{ fontSize: '1.2rem', fontWeight: 800 }}>
-          Hoàn thành bài trắc nghiệm!
+          Hoàn thành bài luyện tập!
         </h3>
         <p style={{ marginTop: '0.35rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
           {summaryMessage}
@@ -619,7 +1247,7 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
           )}
           <button
             type="button"
-            onClick={() => setPhase('setup')}
+            onClick={handleExitToSetup}
             className={`vocab-btn ${wrongRecords.length === 0 ? 'vocab-btn-primary' : ''}`}
           >
             Làm bài mới
@@ -636,10 +1264,16 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
             {wrongRecords.map((rec) => {
               const posMeta = PART_OF_SPEECH_MAP[rec.question.partOfSpeech];
               const partMeta = TOEIC_PART_MAP[rec.question.part];
+              const isChoiceItem = rec.question.questionType === 'choice';
               return (
                 <li key={rec.question.id} className="vocab-wrong-item">
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem' }}>
                     <strong style={{ fontSize: '0.98rem' }}>{rec.question.word}</strong>
+                    {rec.question.phonetic && (
+                      <span className="vocab-word-ipa" style={{ marginTop: 0 }}>
+                        {rec.question.phonetic}
+                      </span>
+                    )}
                     <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
                       — {rec.question.meaning}
                     </span>
@@ -652,7 +1286,8 @@ export default function VocabQuizView({ words, onRecordResult, onGoToWords }) {
                   </div>
                   <div style={{ marginTop: '0.4rem', fontSize: '0.84rem', lineHeight: 1.55 }}>
                     <p className="vocab-stat-err">
-                      Bạn chọn: <span style={{ textDecoration: 'line-through' }}>{rec.selectedLabel}</span>
+                      {isChoiceItem ? 'Bạn chọn: ' : 'Bạn gõ: '}
+                      <span style={{ textDecoration: 'line-through' }}>{rec.selectedLabel}</span>
                     </p>
                     <p className="vocab-stat-ok">Đáp án đúng: {rec.question.correctAnswer}</p>
                     {rec.question.example && (

@@ -1082,18 +1082,23 @@
 
 .vocab-mode-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.65rem;
   margin-top: 0.6rem;
 }
 
 .vocab-mode-card {
+  grid-column: span 2;
   padding: 0.85rem 0.95rem;
   border-radius: 14px;
   border: 1px solid var(--border-main);
   background: var(--bg-surface);
   text-align: left;
   transition: all var(--transition-fast);
+}
+
+.vocab-mode-card:nth-child(n + 4) {
+  grid-column: span 3;
 }
 
 .vocab-mode-card:hover {
@@ -1497,6 +1502,11 @@
     grid-template-columns: 1fr;
   }
 
+  .vocab-mode-card,
+  .vocab-mode-card:nth-child(n + 4) {
+    grid-column: span 1;
+  }
+
   .vocab-count-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1882,5 +1892,295 @@
   }
   .vocab-spin {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   PHASE 1 — TASK 3: CLOZE, DICTATION & SRS DUE-QUEUE QUIZ UI
+   ========================================================================== */
+
+.vocab-srs-setup-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 12px;
+  border: 1.5px solid #d97706;
+  background: linear-gradient(135deg, #fef3c7 0%, #ffedd5 100%);
+  color: #78350f;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .vocab-srs-setup-notice {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(146, 64, 14, 0.44) 0%, rgba(120, 53, 15, 0.36) 100%);
+  color: #fef3c7;
+}
+
+.vocab-srs-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.vocab-quiz-prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 1.15rem 0 1.35rem;
+}
+
+.vocab-quiz-prompt-row .vocab-quiz-prompt {
+  margin: 0;
+}
+
+.vocab-quiz-speakers {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.vocab-quiz-audio-notice {
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--v-amber-border);
+  background: var(--v-amber-soft);
+  color: var(--v-amber-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Cloze Panel */
+.vocab-cloze-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  margin-top: 1.1rem;
+}
+
+.vocab-cloze-sentence {
+  padding: 1.15rem 1.25rem;
+  border-radius: 15px;
+  border: 1.5px solid var(--v-accent-border);
+  background: var(--v-accent-soft);
+  color: var(--text-main);
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.75;
+  text-align: center;
+}
+
+.vocab-cloze-blank {
+  display: inline-block;
+  min-width: 82px;
+  padding: 0.06rem 0.55rem;
+  margin: 0 0.15rem;
+  border-radius: 8px;
+  border-bottom: 3px solid #0f766e;
+  background: var(--v-card-solid);
+  color: #0f766e;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.vocab-cloze-blank.is-correct {
+  border-color: #059669;
+  background: var(--v-emerald-soft);
+  color: var(--v-emerald-text);
+}
+
+.vocab-cloze-blank.is-wrong {
+  border-color: var(--v-danger);
+  background: var(--v-danger-soft);
+  color: var(--v-danger);
+}
+
+[data-theme='dark'] .vocab-cloze-blank {
+  border-bottom-color: #2dd4bf;
+  color: #5eead4;
+}
+
+.vocab-cloze-hint {
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.vocab-cloze-hint strong {
+  color: var(--text-main);
+}
+
+/* Dictation Panel */
+.vocab-dictation-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+  margin-top: 1.15rem;
+}
+
+.vocab-dictation-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1.2rem 1rem;
+  border-radius: 15px;
+  border: 1.5px solid var(--border-main);
+  background: var(--bg-input);
+}
+
+.vocab-dictation-play-btn {
+  min-height: 52px;
+  padding: 0.7rem 1.45rem;
+  font-size: 1rem;
+  border-radius: 15px;
+}
+
+.vocab-dictation-play-btn.is-playing {
+  filter: brightness(1.08);
+}
+
+.vocab-dictation-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.08rem 0.42rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.vocab-dictation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.vocab-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem;
+  border-radius: 11px;
+  border: 1px solid var(--border-main);
+  background: var(--v-card-solid);
+  gap: 0.15rem;
+}
+
+.vocab-segmented-btn {
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.vocab-segmented-btn:hover {
+  color: var(--text-main);
+}
+
+.vocab-segmented-btn.active {
+  background: var(--v-accent);
+  color: var(--v-on-accent);
+}
+
+.vocab-hint-box {
+  padding: 0.45rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--v-accent-border);
+  background: var(--v-accent-soft);
+  color: var(--text-main);
+  font-size: 0.88rem;
+}
+
+/* Shared Typed Input & Comparison Feedback */
+.vocab-typed-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.vocab-typed-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.6rem;
+}
+
+.vocab-typed-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.vocab-feedback-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.vocab-feedback-word-meta {
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--text-main);
+}
+
+.vocab-feedback-ipa {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  opacity: 0.88;
+}
+
+.vocab-typed-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--v-card-solid);
+  border: 1px solid var(--border-main);
+  font-size: 0.86rem;
+}
+
+.vocab-compare-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.vocab-compare-row.is-wrong {
+  color: var(--v-danger);
+}
+
+.vocab-compare-row.is-wrong strong {
+  text-decoration: line-through;
+}
+
+.vocab-compare-row.is-correct {
+  color: var(--v-emerald-text);
+}
+
+@media (max-width: 560px) {
+  .vocab-typed-row {
+    flex-direction: column;
   }
 }

@@ -16,6 +16,13 @@ import { speakWord, stopSpeech } from './speechService.js';
 import { sanitizeWord, mergeCloudVocabData } from './vocabStorage.js';
 import { deduplicateWords } from './vocabUtils.js';
 import { buildCatMessage } from './catPetBus.js';
+import {
+  buildClozePrompt,
+  checkTypedAnswer,
+  getQuizEligibility,
+  generateQuizQuestions,
+  generateRetryQuestions,
+} from './vocabQuiz.js';
 
 describe('Phase 1: SRS, Dictionary, Speech & Schema compatibility', () => {
   it('advances SRS level on correct answer up to 5 and resets to 1 on wrong answer', () => {
@@ -386,5 +393,55 @@ describe('Phase 1: SRS, Dictionary, Speech & Schema compatibility', () => {
     assert.equal(typeof msg, 'string');
     assert.ok(msg.includes('7'), `Expected message to contain "7", got: ${msg}`);
     assert.match(msg, /từ/i);
+  });
+});
+
+describe('Phase 1: Cloze, Dictation & SRS Due Quiz engine', () => {
+  it('masks target words including inflections and regex-special characters safely', () => {
+    const inflected = buildClozePrompt('negotiate', 'They are negotiating the new contract.');
+    assert.ok(inflected);
+    assert.equal(inflected.maskedSentence, 'They are _____ the new contract.');
+
+    const hyphenated = buildClozePrompt('non-refundable', 'This ticket is Non-Refundable.');
+    assert.ok(hyphenated);
+    assert.equal(hyphenated.maskedSentence, 'This ticket is _____.');
+
+    const regexSpecial = buildClozePrompt('e.g.', 'Use connectors, e.g. however.');
+    assert.ok(regexSpecial);
+    assert.equal(regexSpecial.maskedSentence, 'Use connectors, _____ however.');
+
+    assert.equal(buildClozePrompt('invoice', ''), null);
+    assert.equal(buildClozePrompt('invoice', 'No target term inside.'), null);
+  });
+
+  it('normalizes case, extra whitespace, and smart apostrophes in typed answers', () => {
+    assert.equal(checkTypedAnswer('  Take  Into Account ', 'take into account').isCorrect, true);
+    assert.equal(checkTypedAnswer("don’t", "don't").isCorrect, true);
+    assert.equal(checkTypedAnswer('negociate', 'negotiate').isCorrect, false);
+  });
+
+  it('generates cloze, dictation, and dueOnly SRS questions with retry support', () => {
+    const now = 20_000_000;
+    const words = [
+      { id: '1', word: 'invoice', partOfSpeech: 'noun', part: 'part5', meaning: 'hóa đơn', example: 'Please check the invoice.', srsLevel: 1, nextReviewAt: now - 5000, createdAt: 1 },
+      { id: '2', word: 'budget', partOfSpeech: 'noun', part: 'part5', meaning: 'ngân sách', example: '', srsLevel: 3, nextReviewAt: now + 9999999, createdAt: 2 },
+    ];
+    const clozeElig = getQuizEligibility(words, 'cloze', []);
+    assert.equal(clozeElig.eligible, true);
+    assert.equal(clozeElig.selectedPoolCount, 1);
+
+    const clozeQs = generateQuizQuestions(words, 'cloze', 5, () => 0.2, []);
+    assert.equal(clozeQs.length, 1);
+    assert.equal(clozeQs[0].questionType, 'cloze');
+    assert.equal(clozeQs[0].clozeSentence, 'Please check the _____.');
+
+    const dictDue = generateQuizQuestions(words, 'dictation', 5, () => 0.2, [], { dueOnly: true, now });
+    assert.equal(dictDue.length, 1);
+    assert.equal(dictDue[0].wordId, '1');
+    assert.equal(dictDue[0].questionType, 'dictation');
+
+    const retry = generateRetryQuestions(['1'], words, 'dictation', () => 0.2, []);
+    assert.equal(retry.length, 1);
+    assert.equal(retry[0].questionType, 'dictation');
   });
 });

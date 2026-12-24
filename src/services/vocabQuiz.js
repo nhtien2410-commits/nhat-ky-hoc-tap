@@ -1,4 +1,68 @@
 import { generateId, getWordDedupKey, normalizeText } from './vocabUtils.js';
+import { getDueWords } from './vocabSrs.js';
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function normalizeTypedAnswer(value) {
+  return String(value ?? '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+/**
+ * Masks the target word (including common English single-word inflections)
+ * inside an example sentence while escaping regex-special characters safely.
+ */
+export function buildClozePrompt(word, example) {
+  if (typeof word !== 'string' || typeof example !== 'string') return null;
+  const cleanWord = word.trim().replace(/\s+/g, ' ');
+  const cleanExample = example.trim();
+  if (!cleanWord || !cleanExample) return null;
+
+  let patternBody;
+  if (cleanWord.includes(' ')) {
+    patternBody = cleanWord.split(' ').map(escapeRegExp).join('\\s+');
+  } else if (/^[a-z]+$/i.test(cleanWord)) {
+    const escaped = escapeRegExp(cleanWord);
+    if (cleanWord.length >= 3 && /e$/i.test(cleanWord)) {
+      const stem = escapeRegExp(cleanWord.slice(0, -1));
+      patternBody = `(?:${escaped}(?:s|es|ed|d|ing|er|est)?|${stem}(?:ing|ed))`;
+    } else {
+      patternBody = `${escaped}(?:s|es|ed|d|ing|er|est)?`;
+    }
+  } else {
+    patternBody = escapeRegExp(cleanWord);
+  }
+
+  const regex = new RegExp(`(?<![A-Za-z0-9-])${patternBody}(?![A-Za-z0-9-])`, 'gi');
+  const firstMatch = regex.exec(cleanExample);
+  if (!firstMatch) return null;
+
+  regex.lastIndex = 0;
+  const maskedSentence = cleanExample.replace(regex, () => '_____');
+  return {
+    maskedSentence,
+    matchedToken: firstMatch[0],
+  };
+}
+
+/**
+ * Compares a typed answer against the expected answer ignoring case,
+ * extra whitespace, and curly apostrophes.
+ */
+export function checkTypedAnswer(input, expected) {
+  const normalizedInput = normalizeTypedAnswer(input);
+  const normalizedExpected = normalizeTypedAnswer(expected);
+  return {
+    isCorrect: normalizedExpected.length > 0 && normalizedInput === normalizedExpected,
+    normalizedInput,
+    normalizedExpected,
+  };
+}
 
 /**
  * Deduplicates words by (trimmed lowercase word + partOfSpeech), keeping the earliest
@@ -46,12 +110,108 @@ export function countUniqueEnglishWords(words) {
   return set.size;
 }
 
-export function getQuizEligibility(words, mode, selectedParts = []) {
+export function getQuizEligibility(
+  words,
+  mode,
+  selectedParts = [],
+  options = {}
+) {
+  const { dueOnly = false, now = Date.now() } = options || {};
   const uniqueAll = uniqueWordsByKey(words);
-  const selectedPool = filterWordsByParts(uniqueAll, selectedParts);
+  const partPool = filterWordsByParts(uniqueAll, selectedParts);
+  const selectedPool = dueOnly ? getDueWords(partPool, now) : partPool;
 
   const uniqueMeaningCount = countUniqueMeanings(uniqueAll);
   const uniqueWordCount = countUniqueEnglishWords(uniqueAll);
+
+  if (mode === 'cloze') {
+    if (selectedParts.length > 0 && partPool.length === 0) {
+      return {
+        eligible: false,
+        uniqueMeaningCount,
+        uniqueWordCount,
+        selectedPoolCount: 0,
+        usesFallbackDistractors: false,
+        reason: 'empty-part-selection',
+      };
+    }
+
+    if (dueOnly && selectedPool.length === 0) {
+      return {
+        eligible: false,
+        uniqueMeaningCount,
+        uniqueWordCount,
+        selectedPoolCount: 0,
+        usesFallbackDistractors: false,
+        reason: 'no-due-words',
+      };
+    }
+
+    const clozePool = selectedPool.filter(
+      (w) => buildClozePrompt(w.word, w.example) !== null
+    );
+    if (clozePool.length === 0) {
+      return {
+        eligible: false,
+        uniqueMeaningCount,
+        uniqueWordCount,
+        selectedPoolCount: 0,
+        usesFallbackDistractors: false,
+        reason: 'no-cloze-examples',
+      };
+    }
+
+    return {
+      eligible: true,
+      uniqueMeaningCount,
+      uniqueWordCount,
+      selectedPoolCount: clozePool.length,
+      usesFallbackDistractors: false,
+    };
+  }
+
+  if (mode === 'dictation') {
+    if (selectedParts.length > 0 && partPool.length === 0) {
+      return {
+        eligible: false,
+        uniqueMeaningCount,
+        uniqueWordCount,
+        selectedPoolCount: 0,
+        usesFallbackDistractors: false,
+        reason: 'empty-part-selection',
+      };
+    }
+
+    if (dueOnly && selectedPool.length === 0) {
+      return {
+        eligible: false,
+        uniqueMeaningCount,
+        uniqueWordCount,
+        selectedPoolCount: 0,
+        usesFallbackDistractors: false,
+        reason: 'no-due-words',
+      };
+    }
+
+    if (selectedPool.length === 0) {
+      return {
+        eligible: false,
+        uniqueMeaningCount,
+        uniqueWordCount,
+        selectedPoolCount: 0,
+        usesFallbackDistractors: false,
+        reason: 'insufficient-words',
+      };
+    }
+
+    return {
+      eligible: true,
+      uniqueMeaningCount,
+      uniqueWordCount,
+      selectedPoolCount: selectedPool.length,
+      usesFallbackDistractors: false,
+    };
+  }
 
   const selectedMeanings = countUniqueMeanings(selectedPool);
   const selectedEnglish = countUniqueEnglishWords(selectedPool);
@@ -75,7 +235,7 @@ export function getQuizEligibility(words, mode, selectedParts = []) {
     };
   }
 
-  if (selectedPool.length === 0) {
+  if (selectedParts.length > 0 && partPool.length === 0) {
     return {
       eligible: false,
       uniqueMeaningCount,
@@ -83,6 +243,17 @@ export function getQuizEligibility(words, mode, selectedParts = []) {
       selectedPoolCount: 0,
       usesFallbackDistractors: false,
       reason: 'empty-part-selection',
+    };
+  }
+
+  if (dueOnly && selectedPool.length === 0) {
+    return {
+      eligible: false,
+      uniqueMeaningCount,
+      uniqueWordCount,
+      selectedPoolCount: 0,
+      usesFallbackDistractors: false,
+      reason: 'no-due-words',
     };
   }
 
@@ -259,10 +430,60 @@ export function buildQuestion(
     partOfSpeech: target.partOfSpeech,
     part: target.part,
     example: target.example,
+    phonetic: target.phonetic || '',
+    audioUs: target.audioUs || '',
+    audioUk: target.audioUk || '',
+    questionType: 'choice',
+    clozeSentence: '',
     direction,
     prompt,
     correctAnswer,
     options: shuffleArray(rawOptions, rng),
+  };
+}
+
+function buildClozeQuestion(target) {
+  const cloze = buildClozePrompt(target.word, target.example);
+  if (!cloze) return null;
+  return {
+    id: generateId('q'),
+    wordId: target.id,
+    word: target.word,
+    meaning: target.meaning,
+    partOfSpeech: target.partOfSpeech,
+    part: target.part,
+    example: target.example,
+    phonetic: target.phonetic || '',
+    audioUs: target.audioUs || '',
+    audioUk: target.audioUk || '',
+    questionType: 'cloze',
+    direction: 'cloze',
+    clozeSentence: cloze.maskedSentence,
+    matchedToken: cloze.matchedToken,
+    prompt: cloze.maskedSentence,
+    correctAnswer: target.word,
+    options: [],
+  };
+}
+
+function buildDictationQuestion(target) {
+  return {
+    id: generateId('q'),
+    wordId: target.id,
+    word: target.word,
+    meaning: target.meaning,
+    partOfSpeech: target.partOfSpeech,
+    part: target.part,
+    example: target.example,
+    phonetic: target.phonetic || '',
+    audioUs: target.audioUs || '',
+    audioUk: target.audioUk || '',
+    questionType: 'dictation',
+    direction: 'dictation',
+    clozeSentence: '',
+    prompt: '',
+    correctAnswer: target.word,
+    options: [],
   };
 }
 
@@ -278,18 +499,43 @@ export function generateQuizQuestions(
   mode,
   countOption,
   rng = Math.random,
-  selectedParts = []
+  selectedParts = [],
+  options = {}
 ) {
+  const { dueOnly = false, now = Date.now() } = options || {};
   const uniqueAll = uniqueWordsByKey(allWords);
-  const eligibility = getQuizEligibility(uniqueAll, mode, selectedParts);
+  const eligibility = getQuizEligibility(uniqueAll, mode, selectedParts, {
+    dueOnly,
+    now,
+  });
   if (!eligibility.eligible) return [];
 
-  const questionPool = filterWordsByParts(uniqueAll, selectedParts);
+  let questionPool = filterWordsByParts(uniqueAll, selectedParts);
+  if (dueOnly) {
+    questionPool = getDueWords(questionPool, now);
+  }
+  if (mode === 'cloze') {
+    questionPool = questionPool.filter(
+      (w) => buildClozePrompt(w.word, w.example) !== null
+    );
+  }
+
   const desiredCount =
     countOption === 'all' ? questionPool.length : Math.min(countOption, questionPool.length);
-  const canUseViEn = eligibility.uniqueWordCount >= 4;
 
-  const chosenWords = selectWeightedWords(questionPool, desiredCount, rng);
+  // When practicing the SRS due queue, preserve most-overdue-first ordering
+  const chosenWords = dueOnly
+    ? questionPool.slice(0, desiredCount)
+    : selectWeightedWords(questionPool, desiredCount, rng);
+
+  if (mode === 'cloze') {
+    return chosenWords.map(buildClozeQuestion).filter(Boolean);
+  }
+  if (mode === 'dictation') {
+    return chosenWords.map(buildDictationQuestion);
+  }
+
+  const canUseViEn = eligibility.uniqueWordCount >= 4;
   const questions = [];
 
   for (const word of chosenWords) {
@@ -310,8 +556,10 @@ export function generateRetryQuestions(
   allWords,
   mode,
   rng = Math.random,
-  selectedParts = []
+  selectedParts = [],
+  options = {}
 ) {
+  void options;
   const uniqueAll = uniqueWordsByKey(allWords);
   const uniqueIds = Array.from(new Set(wrongWordIds));
   const wordMap = new Map(uniqueAll.map((w) => [w.id, w]));
@@ -321,8 +569,15 @@ export function generateRetryQuestions(
 
   if (targets.length === 0) return [];
 
-  const canUseViEn = countUniqueEnglishWords(uniqueAll) >= 4;
   const orderedTargets = shuffleArray(targets, rng);
+  if (mode === 'cloze') {
+    return orderedTargets.map(buildClozeQuestion).filter(Boolean);
+  }
+  if (mode === 'dictation') {
+    return orderedTargets.map(buildDictationQuestion);
+  }
+
+  const canUseViEn = countUniqueEnglishWords(uniqueAll) >= 4;
   const questions = [];
 
   for (const word of orderedTargets) {
