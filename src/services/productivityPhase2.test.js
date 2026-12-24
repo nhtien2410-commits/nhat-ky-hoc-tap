@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   POMODORO_PRESETS,
   POMODORO_STORAGE_KEY,
@@ -190,5 +193,41 @@ describe('Phase 2: Daily 3-tab automation bridge', () => {
     assert.equal(saved['2026-12-24'].pomodoroEnglishDone, true);
     assert.equal(saved['2026-12-25'].quizzesCompleted, 1);
     assert.equal(getDailyVocabActivity('2026-12-20', store).wordsAdded, 1);
+  });
+});
+
+describe('Phase 2: PWA manifest and Service Worker safety', () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const publicDir = path.resolve(__dirname, '../../public');
+
+  it('provides a valid Vietnamese standalone manifest with existing icon files', () => {
+    const manifestPath = path.join(publicDir, 'manifest.webmanifest');
+    assert.equal(fs.existsSync(manifestPath), true);
+
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    assert.equal(manifest.name, 'Nhật Ký Học Tập & Sổ Từ Vựng');
+    assert.equal(manifest.short_name, 'Nhật Ký Học');
+    assert.equal(manifest.lang, 'vi');
+    assert.equal(manifest.display, 'standalone');
+    assert.equal(manifest.start_url, '/');
+    assert.equal(manifest.scope, '/');
+    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
+
+    for (const icon of manifest.icons) {
+      const relPath = String(icon.src || '').replace(/^\/+/, '');
+      assert.ok(relPath.length > 0);
+      assert.equal(fs.existsSync(path.join(publicDir, relPath)), true, `Missing icon file: ${relPath}`);
+    }
+  });
+
+  it('enforces same-origin GET-only and network-first HTML guards in public/sw.js', () => {
+    const swPath = path.join(publicDir, 'sw.js');
+    assert.equal(fs.existsSync(swPath), true);
+
+    const swSource = fs.readFileSync(swPath, 'utf8');
+    assert.match(swSource, /request\.method\s*!==\s*'GET'/);
+    assert.match(swSource, /url\.origin\s*!==\s*self\.location\.origin/);
+    assert.match(swSource, /request\.mode\s*===\s*'navigate'/);
+    assert.match(swSource, /res\.ok\s*&&\s*res\.type\s*===\s*'basic'/);
   });
 });

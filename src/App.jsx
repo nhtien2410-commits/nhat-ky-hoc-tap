@@ -219,6 +219,40 @@ export default function App() {
     };
   }, []);
 
+  // PWA Install Prompt (beforeinstallprompt / appinstalled)
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+
+    const handleAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      addToast('Đã cài đặt Nhật Ký Học Tập! Bạn có thể mở app ngay từ màn hình chính.', 'success');
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, [addToast]);
+
+  const handleInstallApp = useCallback(async () => {
+    if (!deferredInstallPrompt) return;
+    try {
+      await deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+    } catch {
+      // Ignore user cancellation or browser prompt errors
+    } finally {
+      setDeferredInstallPrompt(null);
+    }
+  }, [deferredInstallPrompt]);
+
   // Task Modals State
   const [selectedTask, setSelectedTask] = useState(null);
   const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
@@ -785,6 +819,8 @@ export default function App() {
           pomodoroOpenSignal={pomodoroOpenSignal}
           onPomodoroComplete={handlePomodoroComplete}
           onShowToast={addToast}
+          canInstallApp={!!deferredInstallPrompt}
+          onInstallApp={handleInstallApp}
         />
 
         {/* ================= PART 1: DIARY CALENDAR ================= */}

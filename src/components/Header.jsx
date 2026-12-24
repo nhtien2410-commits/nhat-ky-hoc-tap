@@ -9,6 +9,7 @@ import {
   Cloud,
   Languages,
   Users,
+  Smartphone,
 } from 'lucide-react';
 import NavigationTabs from './NavigationTabs';
 import NotificationBell from './NotificationBell';
@@ -55,6 +56,8 @@ function Header({
   pomodoroOpenSignal = 0,
   onPomodoroComplete,
   onShowToast,
+  canInstallApp = false,
+  onInstallApp,
 }) {
   const fileInputRef = useRef(null);
   const brand = BRAND_META[activeTab] || BRAND_META.diary;
@@ -182,6 +185,19 @@ function Header({
           onSessionComplete={onPomodoroComplete}
           onShowToast={onShowToast}
         />
+
+        {canInstallApp && (
+          <button
+            type="button"
+            className="btn btn-icon-only-mobile pressable"
+            onClick={onInstallApp}
+            title="Cài đặt ứng dụng về điện thoại hoặc máy tính"
+            aria-label="Cài App"
+          >
+            <Smartphone size={18} />
+            <span className="btn-label-desktop">Cài App</span>
+          </button>
+        )}
 
         {onToggleCatPet && (
           <button
