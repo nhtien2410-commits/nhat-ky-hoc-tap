@@ -465,14 +465,17 @@ export default function VocabSection({
     }
   }, [externalSrsLaunchSeq, handleStartSrsReview, onConsumeExternalSrsLaunch]);
 
-  // Reload scoped words when an external quick-add (e.g. Ctrl+K Command Palette) updates localStorage
+  // Reload scoped words & notes when an external quick-add (e.g. Ctrl+K Command Palette) updates localStorage
   useEffect(() => {
     if (externalSyncSeq > lastExternalSyncSeqRef.current) {
       lastExternalSyncSeqRef.current = externalSyncSeq;
       const freshWords = loadWordsWithCleanup(activeUid).words;
+      const freshNotes = loadVocabNotes(activeUid);
       isApplyingRemoteRef.current = true;
       wordsRef.current = freshWords;
+      notesRef.current = freshNotes;
       setWords(freshWords);
+      setNotes(freshNotes);
       window.setTimeout(() => {
         isApplyingRemoteRef.current = false;
       }, 50);

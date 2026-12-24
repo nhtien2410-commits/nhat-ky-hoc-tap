@@ -35,7 +35,7 @@ import {
   loadVocabNotes,
   loadWordsWithCleanup,
 } from '../services/vocabStorage';
-import { findWordsBySpelling } from '../services/vocabUtils';
+import { findWordsBySpelling, normalizeText } from '../services/vocabUtils';
 import '../styles/command-palette.css';
 
 const TASK_STATUS_LABELS = {
@@ -97,6 +97,8 @@ export default function CommandPalette({
   const playingTimerRef = useRef(null);
   const phoneticRef = useRef('');
   const exampleRef = useRef('');
+  const phoneticEditSeqRef = useRef(0);
+  const exampleEditSeqRef = useRef(0);
   const prevOpenRef = useRef(false);
 
   useEffect(() => {
@@ -212,10 +214,13 @@ export default function CommandPalette({
     }
   }, [activeIndex, flatRows.length, open, mode]);
 
-  const handleClosePalette = useCallback(() => {
-    cancelAsyncWork();
-    onClose?.();
-  }, [cancelAsyncWork, onClose]);
+  const handleClosePalette = useCallback(
+    (options = { restoreFocus: true }) => {
+      cancelAsyncWork();
+      onClose?.(options);
+    },
+    [cancelAsyncWork, onClose]
+  );
 
   const openQuickAdd = useCallback(
     (prefillWord = '') => {
@@ -259,27 +264,27 @@ export default function CommandPalette({
             openQuickAdd(query);
             return;
           case 'srs_review':
-            handleClosePalette();
+            handleClosePalette({ restoreFocus: false });
             onGoSrsReview?.();
             return;
           case 'open_pomodoro':
-            handleClosePalette();
+            handleClosePalette({ restoreFocus: false });
             onOpenPomodoro?.();
             return;
           case 'tab_diary':
-            handleClosePalette();
+            handleClosePalette({ restoreFocus: false });
             onTabChange?.('diary');
             return;
           case 'tab_vocab':
-            handleClosePalette();
+            handleClosePalette({ restoreFocus: false });
             onTabChange?.('vocab');
             return;
           case 'tab_tasks':
-            handleClosePalette();
+            handleClosePalette({ restoreFocus: false });
             onTabChange?.('tasks');
             return;
           case 'toggle_theme':
-            handleClosePalette();
+            handleClosePalette({ restoreFocus: true });
             onToggleTheme?.();
             return;
           default:
@@ -288,13 +293,13 @@ export default function CommandPalette({
       }
 
       if (row.kind === 'word' || row.kind === 'note') {
-        handleClosePalette();
+        handleClosePalette({ restoreFocus: false });
         onTabChange?.('vocab');
         return;
       }
 
       if (row.kind === 'task') {
-        handleClosePalette();
+        handleClosePalette({ restoreFocus: false });
         onTabChange?.('tasks');
         onSelectTask?.(row.item);
       }
@@ -384,6 +389,8 @@ export default function CommandPalette({
     }
 
     const mySeq = ++lookupReqSeqRef.current;
+    const startPhoneticSeq = phoneticEditSeqRef.current;
+    const startExampleSeq = exampleEditSeqRef.current;
     setLookupLoading(true);
     setLookupMessage(null);
 
@@ -402,13 +409,21 @@ export default function CommandPalette({
       return;
     }
 
-    if (result.phonetic && !phoneticRef.current.trim()) {
+    if (
+      result.phonetic &&
+      !phoneticRef.current.trim() &&
+      phoneticEditSeqRef.current === startPhoneticSeq
+    ) {
       setPhoneticInput(result.phonetic);
     }
     if (result.audioUs) setAudioUsInput(result.audioUs);
     if (result.audioUk) setAudioUkInput(result.audioUk);
     if (result.suggestedPos) setPosInput(result.suggestedPos);
-    if (result.suggestedExample && !exampleRef.current.trim()) {
+    if (
+      result.suggestedExample &&
+      !exampleRef.current.trim() &&
+      exampleEditSeqRef.current === startExampleSeq
+    ) {
       setExampleInput(result.suggestedExample);
     }
 
@@ -570,7 +585,7 @@ export default function CommandPalette({
               <button
                 type="button"
                 className="cmd-close-chip"
-                onClick={handleClosePalette}
+                onClick={() => handleClosePalette()}
                 aria-label="Đóng hộp lệnh"
               >
                 Esc
@@ -789,7 +804,7 @@ export default function CommandPalette({
               <button
                 type="button"
                 className="cmd-close-chip"
-                onClick={handleClosePalette}
+                onClick={() => handleClosePalette()}
                 aria-label="Đóng hộp lệnh"
               >
                 Esc
@@ -818,7 +833,15 @@ export default function CommandPalette({
                     type="text"
                     value={wordInput}
                     onChange={(e) => {
-                      setWordInput(e.target.value);
+                      const nextVal = e.target.value;
+                      if (normalizeText(nextVal) !== normalizeText(wordInput)) {
+                        lookupReqSeqRef.current += 1;
+                        setLookupLoading(false);
+                        setAudioUsInput('');
+                        setAudioUkInput('');
+                        setLookupMessage(null);
+                      }
+                      setWordInput(nextVal);
                       setQuickError(null);
                       setQuickSuccess(null);
                     }}
@@ -911,7 +934,10 @@ export default function CommandPalette({
                     id="cmd-phonetic-input"
                     type="text"
                     value={phoneticInput}
-                    onChange={(e) => setPhoneticInput(e.target.value)}
+                    onChange={(e) => {
+                      phoneticEditSeqRef.current += 1;
+                      setPhoneticInput(e.target.value);
+                    }}
                     placeholder="/nɪˈɡoʊ.ʃi.eɪt/"
                   />
                 </div>
@@ -921,7 +947,10 @@ export default function CommandPalette({
                     id="cmd-example-input"
                     type="text"
                     value={exampleInput}
-                    onChange={(e) => setExampleInput(e.target.value)}
+                    onChange={(e) => {
+                      exampleEditSeqRef.current += 1;
+                      setExampleInput(e.target.value);
+                    }}
                     placeholder="We will negotiate the contract."
                   />
                 </div>

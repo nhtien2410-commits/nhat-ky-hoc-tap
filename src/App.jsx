@@ -14,6 +14,7 @@ import {
   onAuthChange,
   signInWithGoogle,
   signInAsDemoUser,
+  fetchRemoteVocabData,
   saveRemoteVocabData,
 } from './services/firebaseService';
 
@@ -40,8 +41,11 @@ import { emitCatPet } from './services/catPetBus';
 import {
   loadWordsWithCleanup,
   loadVocabNotes,
+  mergeCloudVocabData,
+  saveVocabNotes,
   saveVocabWords,
   saveVocabFormPrefs,
+  syncQuickAddedVocabToCloud,
 } from './services/vocabStorage';
 import { findDuplicateWord, generateId } from './services/vocabUtils';
 import {
@@ -91,7 +95,9 @@ export default function App() {
   const [externalSrsLaunchSeq, setExternalSrsLaunchSeq] = useState(0);
   const [vocabExternalSyncSeq, setVocabExternalSyncSeq] = useState(0);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const isCommandPaletteOpenRef = useRef(false);
   const commandPaletteLastFocusRef = useRef(null);
+  const currentUserRef = useRef(null);
   const nextExternalSrsSeqRef = useRef(0);
 
   // Cute Cursor Cat Pet toggle (ON by default, persisted in localStorage)
@@ -288,6 +294,10 @@ export default function App() {
 
   // Auth state
   const [currentUser, setCurrentUser] = useState(null);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   // Set HTML theme attribute
   useEffect(() => {
@@ -623,28 +633,32 @@ export default function App() {
   }, []);
 
   const openCommandPalette = useCallback(() => {
-    setIsCommandPaletteOpen((prev) => {
-      if (prev) return true;
-      commandPaletteLastFocusRef.current = document.activeElement;
-      return true;
-    });
+    if (isCommandPaletteOpenRef.current) return;
+    commandPaletteLastFocusRef.current = document.activeElement;
+    isCommandPaletteOpenRef.current = true;
+    setIsCommandPaletteOpen(true);
   }, []);
 
-  const closeCommandPalette = useCallback(() => {
-    setIsCommandPaletteOpen(false);
-    restoreCommandPaletteFocus();
-  }, [restoreCommandPaletteFocus]);
+  const closeCommandPalette = useCallback(
+    ({ restoreFocus = true } = {}) => {
+      isCommandPaletteOpenRef.current = false;
+      setIsCommandPaletteOpen(false);
+      if (restoreFocus) {
+        restoreCommandPaletteFocus();
+      } else {
+        commandPaletteLastFocusRef.current = null;
+      }
+    },
+    [restoreCommandPaletteFocus]
+  );
 
   const toggleCommandPalette = useCallback(() => {
-    setIsCommandPaletteOpen((prev) => {
-      if (prev) {
-        restoreCommandPaletteFocus();
-        return false;
-      }
-      commandPaletteLastFocusRef.current = document.activeElement;
-      return true;
-    });
-  }, [restoreCommandPaletteFocus]);
+    if (isCommandPaletteOpenRef.current) {
+      closeCommandPalette({ restoreFocus: true });
+    } else {
+      openCommandPalette();
+    }
+  }, [closeCommandPalette, openCommandPalette]);
 
   // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
@@ -703,14 +717,9 @@ export default function App() {
       };
 
       const nextWords = [newWord, ...existingWords];
+      const localNotes = loadVocabNotes(activeUid);
       saveVocabWords(nextWords, activeUid);
       saveVocabFormPrefs({ partOfSpeech, part });
-
-      if (currentUser && !currentUser.isDemo && activeUid) {
-        saveRemoteVocabData(activeUid, nextWords, loadVocabNotes(activeUid)).catch(
-          console.warn
-        );
-      }
 
       setVocabCount(nextWords.length);
       setDueVocabCount(getDueWords(nextWords).length);
@@ -718,6 +727,31 @@ export default function App() {
       handleVocabActivity('word_added');
       emitCatPet('word_added', { word: cleanWord });
       addToast(`Đã thêm nhanh "${cleanWord}" vào Sổ Từ Vựng!`, 'success');
+
+      if (currentUser && !currentUser.isDemo && activeUid) {
+        syncQuickAddedVocabToCloud(activeUid, nextWords, localNotes, {
+          fetchRemote: fetchRemoteVocabData,
+          saveRemote: saveRemoteVocabData,
+          onMerged: (merged) => {
+            const latestLocalWords = loadWordsWithCleanup(activeUid).words;
+            const latestLocalNotes = loadVocabNotes(activeUid);
+            const finalMerged = mergeCloudVocabData(
+              latestLocalWords,
+              latestLocalNotes,
+              merged.words,
+              merged.notes
+            );
+            saveVocabWords(finalMerged.words, activeUid);
+            saveVocabNotes(finalMerged.notes, activeUid);
+            if (currentUserRef.current?.uid === activeUid) {
+              setVocabCount(finalMerged.words.length);
+              setDueVocabCount(getDueWords(finalMerged.words).length);
+              setVocabExternalSyncSeq((prev) => prev + 1);
+            }
+            return finalMerged;
+          },
+        }).catch(console.warn);
+      }
 
       return { ok: true, word: newWord };
     },

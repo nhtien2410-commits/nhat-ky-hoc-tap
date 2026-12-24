@@ -426,6 +426,116 @@ export function mergeCloudVocabData(localWords, localNotes, remoteWords, remoteN
   };
 }
 
+/**
+ * Safely syncs locally quick-added vocabulary to the cloud by fetching and merging
+ * existing remote words & notes before writing. Never overwrites cloud data when
+ * offline or when the remote fetch fails.
+ */
+export async function syncQuickAddedVocabToCloud(
+  uid,
+  localWords,
+  localNotes,
+  {
+    fetchRemote,
+    saveRemote,
+    onMerged,
+    isOnline = typeof navigator === 'undefined' ? true : navigator.onLine,
+  } = {}
+) {
+  const safeLocalWords = Array.isArray(localWords) ? localWords : [];
+  const safeLocalNotes = Array.isArray(localNotes) ? localNotes : [];
+
+  if (!uid || typeof fetchRemote !== 'function' || typeof saveRemote !== 'function') {
+    return {
+      synced: false,
+      reason: 'unavailable',
+      words: safeLocalWords,
+      notes: safeLocalNotes,
+      merged: false,
+    };
+  }
+
+  if (!isOnline) {
+    return {
+      synced: false,
+      reason: 'offline',
+      words: safeLocalWords,
+      notes: safeLocalNotes,
+      merged: false,
+    };
+  }
+
+  let remote;
+  try {
+    remote = await fetchRemote(uid, { throwOnError: true });
+  } catch {
+    return {
+      synced: false,
+      reason: 'fetch_error',
+      words: safeLocalWords,
+      notes: safeLocalNotes,
+      merged: false,
+    };
+  }
+
+  const hasRemoteData = Boolean(
+    remote &&
+      ((Array.isArray(remote.words) && remote.words.length > 0) ||
+        (Array.isArray(remote.notes) && remote.notes.length > 0))
+  );
+
+  if (hasRemoteData) {
+    const merged = mergeCloudVocabData(
+      safeLocalWords,
+      safeLocalNotes,
+      Array.isArray(remote.words) ? remote.words : [],
+      Array.isArray(remote.notes) ? remote.notes : []
+    );
+    const resolved =
+      typeof onMerged === 'function' ? onMerged(merged) || merged : merged;
+
+    try {
+      await saveRemote(uid, resolved.words, resolved.notes);
+    } catch {
+      return {
+        synced: false,
+        reason: 'save_error',
+        words: resolved.words,
+        notes: resolved.notes,
+        merged: true,
+      };
+    }
+
+    return {
+      synced: true,
+      reason: 'merged',
+      words: resolved.words,
+      notes: resolved.notes,
+      merged: true,
+    };
+  }
+
+  try {
+    await saveRemote(uid, safeLocalWords, safeLocalNotes);
+  } catch {
+    return {
+      synced: false,
+      reason: 'save_error',
+      words: safeLocalWords,
+      notes: safeLocalNotes,
+      merged: false,
+    };
+  }
+
+  return {
+    synced: true,
+    reason: 'empty_remote',
+    words: safeLocalWords,
+    notes: safeLocalNotes,
+    merged: false,
+  };
+}
+
 export function formatVietnameseDateTime(timestamp, now = Date.now()) {
   const diffMs = now - timestamp;
   const diffMinutes = Math.floor(diffMs / 60_000);

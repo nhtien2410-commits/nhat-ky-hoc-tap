@@ -6,6 +6,7 @@ import {
   tokenizePassageWithVocab,
 } from './vocabBulk.js';
 import { searchCommandPalette } from './commandPaletteSearch.js';
+import { syncQuickAddedVocabToCloud } from './vocabStorage.js';
 
 describe('Phase 3: Bulk vocab import & passage text extractor', () => {
   it('parses hyphen, colon, tab (Excel), and optional example lines while flagging duplicates and malformed lines', () => {
@@ -305,5 +306,121 @@ describe('Phase 3: Global Ctrl+K Command Palette search', () => {
     assert.deepEqual(emptyDataset.notes, []);
     assert.deepEqual(emptyDataset.tasks, []);
     assert.deepEqual(emptyDataset.actions, []);
+  });
+});
+
+describe('Phase 3: Safe cloud sync for Ctrl+K quick-add', () => {
+  it('fetches and merges existing cloud words and notes before saving so remote data is never wiped', async () => {
+    const callOrder = [];
+    let savedPayload = null;
+    const localWords = [
+      { id: 'w_new', word: 'negotiate', partOfSpeech: 'verb', part: 'part5', meaning: 'đàm phán', createdAt: 200, updatedAt: 200 },
+    ];
+    const remoteWords = [
+      { id: 'w_old', word: 'contract', partOfSpeech: 'noun', part: 'part7', meaning: 'hợp đồng', createdAt: 100, updatedAt: 100 },
+    ];
+    const remoteNotes = [
+      { id: 'n_old', title: 'Ghi chú cũ', content: '218+ từ vựng quan trọng', createdAt: 50, updatedAt: 50 },
+    ];
+
+    const res = await syncQuickAddedVocabToCloud('user-1', localWords, [], {
+      isOnline: true,
+      fetchRemote: async (uid, opts) => {
+        callOrder.push(`fetch:${uid}:${Boolean(opts?.throwOnError)}`);
+        return { words: remoteWords, notes: remoteNotes };
+      },
+      onMerged: (merged) => {
+        callOrder.push(`persist:${merged.words.length}:${merged.notes.length}`);
+        return merged;
+      },
+      saveRemote: async (uid, words, notes) => {
+        callOrder.push(`save:${uid}:${words.length}:${notes.length}`);
+        savedPayload = { words, notes };
+      },
+    });
+
+    assert.equal(res.synced, true);
+    assert.equal(res.merged, true);
+    assert.equal(res.reason, 'merged');
+    assert.deepEqual(callOrder, [
+      'fetch:user-1:true',
+      'persist:2:1',
+      'save:user-1:2:1',
+    ]);
+    assert.equal(savedPayload.words.length, 2);
+    assert.equal(savedPayload.notes.length, 1);
+    assert.ok(savedPayload.words.some((w) => w.id === 'w_old'));
+    assert.ok(savedPayload.words.some((w) => w.id === 'w_new'));
+  });
+
+  it('does NOT call saveRemote when offline or when remote fetch throws an error', async () => {
+    let saveCalls = 0;
+    const localWords = [
+      { id: 'w_new', word: 'budget', partOfSpeech: 'noun', part: 'part5', meaning: 'ngân sách', createdAt: 200, updatedAt: 200 },
+    ];
+
+    const offlineRes = await syncQuickAddedVocabToCloud('user-1', localWords, [], {
+      isOnline: false,
+      fetchRemote: async () => {
+        throw new Error('should not fetch while offline');
+      },
+      saveRemote: async () => {
+        saveCalls += 1;
+      },
+    });
+    assert.equal(offlineRes.synced, false);
+    assert.equal(offlineRes.reason, 'offline');
+    assert.equal(saveCalls, 0);
+
+    const errRes = await syncQuickAddedVocabToCloud('user-1', localWords, [], {
+      isOnline: true,
+      fetchRemote: async () => {
+        throw new Error('network failed');
+      },
+      saveRemote: async () => {
+        saveCalls += 1;
+      },
+    });
+    assert.equal(errRes.synced, false);
+    assert.equal(errRes.reason, 'fetch_error');
+    assert.equal(saveCalls, 0);
+  });
+
+  it('saves safely when remote fetch confirms the account has no existing vocab data', async () => {
+    let saved = null;
+    const localWords = [
+      { id: 'w_first', word: 'invoice', partOfSpeech: 'noun', part: 'part5', meaning: 'hóa đơn', createdAt: 200, updatedAt: 200 },
+    ];
+
+    const res = await syncQuickAddedVocabToCloud('user-empty', localWords, [], {
+      isOnline: true,
+      fetchRemote: async () => null,
+      saveRemote: async (uid, words, notes) => {
+        saved = { uid, words, notes };
+      },
+    });
+
+    assert.equal(res.synced, true);
+    assert.equal(res.merged, false);
+    assert.equal(res.reason, 'empty_remote');
+    assert.equal(saved.uid, 'user-empty');
+    assert.equal(saved.words.length, 1);
+    assert.equal(saved.notes.length, 0);
+  });
+
+  it('returns save_error without rejecting when saveRemote fails after a successful fetch', async () => {
+    const localWords = [
+      { id: 'w_new', word: 'audit', partOfSpeech: 'noun', part: 'part7', meaning: 'kiểm toán', createdAt: 200, updatedAt: 200 },
+    ];
+    const res = await syncQuickAddedVocabToCloud('user-1', localWords, [], {
+      isOnline: true,
+      fetchRemote: async () => null,
+      saveRemote: async () => {
+        throw new Error('write permission denied');
+      },
+    });
+
+    assert.equal(res.synced, false);
+    assert.equal(res.reason, 'save_error');
   });
 });

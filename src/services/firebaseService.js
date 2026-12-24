@@ -371,8 +371,14 @@ export function subscribeToRemoteData(userId, onRemoteUpdate) {
 /**
  * Fetch private Vocabulary & Notes data from Cloud (RTDB or Firestore)
  */
-export async function fetchRemoteVocabData(userId) {
+export async function fetchRemoteVocabData(userId, { throwOnError = false } = {}) {
   if (!userId) return null;
+  if (!rtdb && !db) {
+    if (throwOnError) {
+      throw new Error('Firebase storage is not initialized');
+    }
+    return null;
+  }
   if (rtdb) {
     try {
       const snap = await get(ref(rtdb, `users/${userId}/vocabData`));
@@ -387,6 +393,7 @@ export async function fetchRemoteVocabData(userId) {
       return null;
     } catch (e) {
       console.warn('RTDB vocab fetch note:', e);
+      if (throwOnError) throw e;
     }
   }
   if (db) {
@@ -404,6 +411,7 @@ export async function fetchRemoteVocabData(userId) {
       return null;
     } catch (e) {
       console.warn('Firestore vocab fetch note:', e);
+      if (throwOnError) throw e;
     }
   }
   return null;
