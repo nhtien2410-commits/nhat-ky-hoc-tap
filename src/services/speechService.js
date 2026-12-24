@@ -1,4 +1,5 @@
 let activeAudio = null;
+let playbackToken = 0;
 
 function clampSpeechRate(rate) {
   if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
@@ -8,6 +9,7 @@ function clampSpeechRate(rate) {
 }
 
 export function stopSpeech() {
+  playbackToken += 1;
   if (activeAudio) {
     try {
       activeAudio.pause();
@@ -47,13 +49,14 @@ function pickEnglishVoice(synth, targetLang) {
  */
 export async function speakWord(text, { accent = 'us', audioUrl = '', rate = 1 } = {}) {
   stopSpeech();
+  const myToken = playbackToken;
 
   const safeRate = clampSpeechRate(rate);
   const cleanUrl = typeof audioUrl === 'string' ? audioUrl.trim() : '';
 
   if (cleanUrl && typeof Audio === 'function') {
+    const audio = new Audio(cleanUrl);
     try {
-      const audio = new Audio(cleanUrl);
       audio.playbackRate = safeRate;
       activeAudio = audio;
       const clearIfActive = () => {
@@ -64,9 +67,18 @@ export async function speakWord(text, { accent = 'us', audioUrl = '', rate = 1 }
         audio.addEventListener('error', clearIfActive, { once: true });
       }
       await audio.play();
+      if (myToken !== playbackToken) {
+        if (activeAudio === audio) activeAudio = null;
+        return 'unsupported';
+      }
       return 'audio';
     } catch {
-      activeAudio = null;
+      if (activeAudio === audio) {
+        activeAudio = null;
+      }
+      if (myToken !== playbackToken) {
+        return 'unsupported';
+      }
       // Fall through to Web Speech API fallback
     }
   }
