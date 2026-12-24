@@ -10,7 +10,12 @@ import CelebrationCanvas from './components/CelebrationCanvas';
 import { celebrationManager } from './three/CelebrationEffects';
 import { storageService } from './services/storageService';
 import { calculateStats, formatDateKey } from './services/dateUtils';
-import { onAuthChange, signInWithGoogle, signInAsDemoUser } from './services/firebaseService';
+import {
+  onAuthChange,
+  signInWithGoogle,
+  signInAsDemoUser,
+  saveRemoteVocabData,
+} from './services/firebaseService';
 
 // Part 2: Collaborative Task Calendar Imports
 import { taskService, TASK_STATUS, GROUP_ROLES } from './services/taskService';
@@ -29,9 +34,20 @@ import TaskFilterBar from './components/TaskFilterBar';
 // Part 3: Integrated 3D Vocabulary & TOEIC Study Module + Cursor Cat Pet
 import VocabSection from './components/vocab/VocabSection';
 import TodaySummaryStrip from './components/TodaySummaryStrip';
+import CommandPalette from './components/CommandPalette';
 import CursorCatPet from './components/CursorCatPet';
 import { emitCatPet } from './services/catPetBus';
-import { loadWordsWithCleanup } from './services/vocabStorage';
+import {
+  loadWordsWithCleanup,
+  loadVocabNotes,
+  saveVocabWords,
+  saveVocabFormPrefs,
+} from './services/vocabStorage';
+import { findDuplicateWord, generateId } from './services/vocabUtils';
+import {
+  VALID_ASSIGNABLE_TOEIC_PARTS,
+  VALID_PARTS_OF_SPEECH,
+} from './services/vocabConstants';
 import { getDueWords } from './services/vocabSrs';
 import { loadPomodoroHistory } from './services/pomodoroService';
 import {
@@ -73,6 +89,9 @@ export default function App() {
   const [vocabCount, setVocabCount] = useState(initialVocabStats.total);
   const [dueVocabCount, setDueVocabCount] = useState(initialVocabStats.due);
   const [externalSrsLaunchSeq, setExternalSrsLaunchSeq] = useState(0);
+  const [vocabExternalSyncSeq, setVocabExternalSyncSeq] = useState(0);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const commandPaletteLastFocusRef = useRef(null);
   const nextExternalSrsSeqRef = useRef(0);
 
   // Cute Cursor Cat Pet toggle (ON by default, persisted in localStorage)
@@ -593,6 +612,118 @@ export default function App() {
     setPomodoroOpenSignal((prev) => prev + 1);
   }, []);
 
+  const restoreCommandPaletteFocus = useCallback(() => {
+    const prevEl = commandPaletteLastFocusRef.current;
+    commandPaletteLastFocusRef.current = null;
+    if (prevEl && prevEl.isConnected && typeof prevEl.focus === 'function') {
+      window.requestAnimationFrame(() => {
+        prevEl.focus();
+      });
+    }
+  }, []);
+
+  const openCommandPalette = useCallback(() => {
+    setIsCommandPaletteOpen((prev) => {
+      if (prev) return true;
+      commandPaletteLastFocusRef.current = document.activeElement;
+      return true;
+    });
+  }, []);
+
+  const closeCommandPalette = useCallback(() => {
+    setIsCommandPaletteOpen(false);
+    restoreCommandPaletteFocus();
+  }, [restoreCommandPaletteFocus]);
+
+  const toggleCommandPalette = useCallback(() => {
+    setIsCommandPaletteOpen((prev) => {
+      if (prev) {
+        restoreCommandPaletteFocus();
+        return false;
+      }
+      commandPaletteLastFocusRef.current = document.activeElement;
+      return true;
+    });
+  }, [restoreCommandPaletteFocus]);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    const handleGlobalShortcut = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        toggleCommandPalette();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, [toggleCommandPalette]);
+
+  // Persist quick-added vocab word from Ctrl+K Command Palette even when VocabSection is unmounted
+  const handleQuickAddWordFromPalette = useCallback(
+    (input) => {
+      const activeUid = currentUser?.uid || null;
+      const cleanWord = String(input?.word ?? '').trim();
+      const cleanMeaning = String(input?.meaning ?? '').trim();
+      const cleanExample = String(input?.example ?? '').trim();
+      const partOfSpeech = VALID_PARTS_OF_SPEECH.has(input?.partOfSpeech)
+        ? input.partOfSpeech
+        : 'noun';
+      const part = VALID_ASSIGNABLE_TOEIC_PARTS.has(input?.part)
+        ? input.part
+        : 'part5';
+
+      if (!cleanWord || !cleanMeaning) {
+        return { ok: false, duplicate: null };
+      }
+
+      const existingWords = loadWordsWithCleanup(activeUid).words;
+      const duplicate = findDuplicateWord(existingWords, cleanWord, partOfSpeech);
+      if (duplicate) {
+        return { ok: false, duplicate };
+      }
+
+      const now = Date.now();
+      const newWord = {
+        id: generateId('word'),
+        word: cleanWord,
+        partOfSpeech,
+        part,
+        meaning: cleanMeaning,
+        example: cleanExample,
+        phonetic: typeof input?.phonetic === 'string' ? input.phonetic.trim() : '',
+        audioUs: typeof input?.audioUs === 'string' ? input.audioUs.trim() : '',
+        audioUk: typeof input?.audioUk === 'string' ? input.audioUk.trim() : '',
+        srsLevel: 0,
+        nextReviewAt: null,
+        lastReviewedAt: null,
+        correctCount: 0,
+        wrongCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const nextWords = [newWord, ...existingWords];
+      saveVocabWords(nextWords, activeUid);
+      saveVocabFormPrefs({ partOfSpeech, part });
+
+      if (currentUser && !currentUser.isDemo && activeUid) {
+        saveRemoteVocabData(activeUid, nextWords, loadVocabNotes(activeUid)).catch(
+          console.warn
+        );
+      }
+
+      setVocabCount(nextWords.length);
+      setDueVocabCount(getDueWords(nextWords).length);
+      setVocabExternalSyncSeq((prev) => prev + 1);
+      handleVocabActivity('word_added');
+      emitCatPet('word_added', { word: cleanWord });
+      addToast(`Đã thêm nhanh "${cleanWord}" vào Sổ Từ Vựng!`, 'success');
+
+      return { ok: true, word: newWord };
+    },
+    [currentUser, handleVocabActivity, addToast]
+  );
+
   // Count tasks that need MY action: (assigned to me and not completed) + (pending approvals waiting for me)
   const pendingTaskCount = useMemo(() => {
     if (!currentUser) return 0;
@@ -780,7 +911,7 @@ export default function App() {
       <ThreeBackground
         theme={theme}
         activeTab={activeTab}
-        isPaused={!!activeDateKey || !!selectedTask}
+        isPaused={!!activeDateKey || !!selectedTask || isCommandPaletteOpen}
       />
 
       {/* 3D / Particle Celebration Overlay Canvas */}
@@ -819,6 +950,7 @@ export default function App() {
           pomodoroOpenSignal={pomodoroOpenSignal}
           onPomodoroComplete={handlePomodoroComplete}
           onShowToast={addToast}
+          onOpenCommandPalette={openCommandPalette}
           canInstallApp={!!deferredInstallPrompt}
           onInstallApp={handleInstallApp}
         />
@@ -870,6 +1002,7 @@ export default function App() {
               onVocabActivity={handleVocabActivity}
               externalSrsLaunchSeq={externalSrsLaunchSeq}
               onConsumeExternalSrsLaunch={handleConsumeExternalSrsLaunch}
+              externalSyncSeq={vocabExternalSyncSeq}
             />
           </main>
         )}
@@ -1064,6 +1197,22 @@ export default function App() {
             onShowToast={addToast}
           />
         )}
+
+        {/* Global Ctrl+K Command Palette */}
+        <CommandPalette
+          open={isCommandPaletteOpen}
+          currentUser={currentUser}
+          theme={theme}
+          dueCount={dueVocabCount}
+          tasks={taskData.tasks}
+          onClose={closeCommandPalette}
+          onTabChange={handleTabChange}
+          onToggleTheme={handleToggleTheme}
+          onOpenPomodoro={handleOpenPomodoroFromStrip}
+          onGoSrsReview={handleGoSrsReviewFromStrip}
+          onSelectTask={(task) => setSelectedTask(task)}
+          onQuickAddWord={handleQuickAddWordFromPalette}
+        />
 
         {/* Toast Notifications */}
         <Toast toasts={toasts} onDismiss={dismissToast} />

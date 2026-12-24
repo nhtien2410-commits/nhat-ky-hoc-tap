@@ -35,6 +35,7 @@ export default function VocabSection({
   onVocabActivity,
   externalSrsLaunchSeq = 0,
   onConsumeExternalSrsLaunch,
+  externalSyncSeq = 0,
 }) {
   const activeUid = currentUser?.uid || null;
   const isGoogleUser = Boolean(currentUser && !currentUser.isDemo);
@@ -53,6 +54,7 @@ export default function VocabSection({
   const [srsLaunchSeq, setSrsLaunchSeq] = useState(0);
   const nextSrsLaunchSeqRef = useRef(0);
   const lastExternalSrsSeqRef = useRef(0);
+  const lastExternalSyncSeqRef = useRef(externalSyncSeq);
   const hasAnnouncedDueRef = useRef(false);
 
   const triggerMascot = useCallback((type, message) => {
@@ -462,6 +464,20 @@ export default function VocabSection({
       onConsumeExternalSrsLaunch?.(externalSrsLaunchSeq);
     }
   }, [externalSrsLaunchSeq, handleStartSrsReview, onConsumeExternalSrsLaunch]);
+
+  // Reload scoped words when an external quick-add (e.g. Ctrl+K Command Palette) updates localStorage
+  useEffect(() => {
+    if (externalSyncSeq > lastExternalSyncSeqRef.current) {
+      lastExternalSyncSeqRef.current = externalSyncSeq;
+      const freshWords = loadWordsWithCleanup(activeUid).words;
+      isApplyingRemoteRef.current = true;
+      wordsRef.current = freshWords;
+      setWords(freshWords);
+      window.setTimeout(() => {
+        isApplyingRemoteRef.current = false;
+      }, 50);
+    }
+  }, [externalSyncSeq, activeUid]);
 
   const handleCreateNote = useCallback(() => {
     const now = Date.now();

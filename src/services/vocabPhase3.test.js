@@ -5,6 +5,7 @@ import {
   recomputeBulkDuplicates,
   tokenizePassageWithVocab,
 } from './vocabBulk.js';
+import { searchCommandPalette } from './commandPaletteSearch.js';
 
 describe('Phase 3: Bulk vocab import & passage text extractor', () => {
   it('parses hyphen, colon, tab (Excel), and optional example lines while flagging duplicates and malformed lines', () => {
@@ -219,5 +220,90 @@ describe('Phase 3: Bulk vocab import & passage text extractor', () => {
       .filter((t) => t.matches.length > 0)
       .map((t) => t.normalized);
     assert.deepEqual(matched, ['negotiate', 'contract']);
+  });
+});
+
+describe('Phase 3: Global Ctrl+K Command Palette search', () => {
+  it('ranks prefix word matches first and filters words, notes, tasks, and quick actions', () => {
+    const data = {
+      words: [
+        { id: 'w1', word: 'subcontract', meaning: 'thầu phụ', example: '', part: 'part7', partOfSpeech: 'noun' },
+        { id: 'w2', word: 'contract', meaning: 'hợp đồng', example: '', part: 'part5', partOfSpeech: 'noun' },
+      ],
+      notes: [
+        { id: 'n1', title: 'Mẹo Part 5', content: 'Học cấu trúc contract' },
+      ],
+      tasks: [
+        { id: 't1', title: 'Gửi hợp đồng khách hàng', dueDate: '2026-12-25', status: 'in_progress' },
+      ],
+      dueCount: 6,
+    };
+
+    const emptyRes = searchCommandPalette('', data);
+    assert.ok(emptyRes.actions.some((a) => a.id === 'srs_review' && a.label.includes('6')));
+
+    const qRes = searchCommandPalette('contract', data);
+    assert.equal(qRes.words[0].id, 'w2');
+    assert.equal(qRes.words[1].id, 'w1');
+    assert.equal(qRes.notes.length, 1);
+
+    const viRes = searchCommandPalette('hợp đồng', data);
+    assert.equal(viRes.words[0].id, 'w2');
+    assert.equal(viRes.tasks[0].id, 't1');
+  });
+
+  it('caps result lists to 6 words, 4 notes, and 4 tasks while supporting empty and diacritic-free Vietnamese queries', () => {
+    const words = Array.from({ length: 10 }, (_, idx) => ({
+      id: `w${idx}`,
+      word: `meeting${idx}`,
+      meaning: `cuộc họp số ${idx}`,
+      example: 'Schedule a meeting soon.',
+      part: 'part3',
+      partOfSpeech: 'noun',
+      createdAt: 1000 + idx,
+    }));
+    const notes = Array.from({ length: 7 }, (_, idx) => ({
+      id: `n${idx}`,
+      title: `Ghi chú họp ${idx}`,
+      content: 'Nội dung meeting quan trọng',
+      updatedAt: 2000 + idx,
+    }));
+    const tasks = Array.from({ length: 7 }, (_, idx) => ({
+      id: `t${idx}`,
+      title: `Họp nhóm số ${idx}`,
+      dueDate: '2026-12-26',
+      status: 'pending',
+    }));
+
+    const cappedEmpty = searchCommandPalette('   ', { words, notes, tasks, dueCount: 0 });
+    assert.ok(cappedEmpty.actions.length >= 6);
+    assert.ok(cappedEmpty.actions.some((a) => a.id === 'quick_add_word'));
+    assert.ok(cappedEmpty.actions.some((a) => a.id === 'srs_review' && !a.label.includes('0 từ')));
+    assert.equal(cappedEmpty.words.length, 6);
+    assert.equal(cappedEmpty.notes.length, 4);
+    assert.equal(cappedEmpty.tasks.length, 4);
+
+    const cappedQuery = searchCommandPalette('meeting', { words, notes, tasks, dueCount: 2 });
+    assert.equal(cappedQuery.words.length, 6);
+    assert.equal(cappedQuery.notes.length, 4);
+    assert.equal(cappedQuery.tasks.length, 0);
+
+    // Diacritic-free Vietnamese matching
+    const unaccented = searchCommandPalette('cuoc hop', { words, notes, tasks, dueCount: 2 });
+    assert.equal(unaccented.words.length, 6);
+
+    const taskUnaccented = searchCommandPalette('hop nhom', { words, notes, tasks, dueCount: 2 });
+    assert.equal(taskUnaccented.tasks.length, 4);
+
+    // Exact action match
+    const themeAction = searchCommandPalette('sang toi', { words: [], notes: [], tasks: [], dueCount: 0 });
+    assert.ok(themeAction.actions.some((a) => a.id === 'toggle_theme'));
+
+    // Handles missing / empty dataset safely
+    const emptyDataset = searchCommandPalette('xyz');
+    assert.deepEqual(emptyDataset.words, []);
+    assert.deepEqual(emptyDataset.notes, []);
+    assert.deepEqual(emptyDataset.tasks, []);
+    assert.deepEqual(emptyDataset.actions, []);
   });
 });

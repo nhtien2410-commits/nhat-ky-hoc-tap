@@ -8,6 +8,7 @@ import {
   Upload,
   Cloud,
   Languages,
+  Search,
   Users,
   Smartphone,
 } from 'lucide-react';
@@ -56,6 +57,7 @@ function Header({
   pomodoroOpenSignal = 0,
   onPomodoroComplete,
   onShowToast,
+  onOpenCommandPalette,
   canInstallApp = false,
   onInstallApp,
 }) {
@@ -177,6 +179,17 @@ function Header({
             </button>
           </>
         )}
+
+        <button
+          type="button"
+          className="btn cmd-trigger-btn pressable"
+          onClick={onOpenCommandPalette}
+          title="Tìm kiếm & lệnh nhanh (Ctrl + K)"
+          aria-label="Mở thanh tìm kiếm và lệnh nhanh"
+        >
+          <Search size={17} aria-hidden="true" />
+          <kbd className="cmd-kbd-desktop">Ctrl K</kbd>
+        </button>
 
         <PomodoroWidget
           tasks={tasks}
