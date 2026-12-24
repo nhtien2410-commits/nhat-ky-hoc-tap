@@ -49,7 +49,10 @@ export default function VocabWordsView({
   const meaningInputRef = useRef(null);
   const cardRefs = useRef(new Map());
   const lookupReqSeqRef = useRef(0);
+  const speakReqSeqRef = useRef(0);
   const playingTimerRef = useRef(null);
+  const exampleRef = useRef('');
+  const phoneticRef = useRef('');
 
   const initialPrefs = useMemo(() => loadVocabFormPrefs(), []);
 
@@ -76,9 +79,21 @@ export default function VocabWordsView({
   const [deletingWord, setDeletingWord] = useState(null);
 
   useEffect(() => {
+    exampleRef.current = example;
+  }, [example]);
+
+  useEffect(() => {
+    phoneticRef.current = phonetic;
+  }, [phonetic]);
+
+  useEffect(() => {
     return () => {
       lookupReqSeqRef.current += 1;
-      if (playingTimerRef.current) window.clearTimeout(playingTimerRef.current);
+      speakReqSeqRef.current += 1;
+      if (playingTimerRef.current) {
+        window.clearTimeout(playingTimerRef.current);
+        playingTimerRef.current = null;
+      }
       stopSpeech();
     };
   }, []);
@@ -213,13 +228,23 @@ export default function VocabWordsView({
   const handleSpeak = async (text, accent, audioUrl, key) => {
     const cleanText = String(text ?? '').trim();
     if (!cleanText) return;
-    if (playingTimerRef.current) window.clearTimeout(playingTimerRef.current);
+    const reqSeq = ++speakReqSeqRef.current;
+    if (playingTimerRef.current) {
+      window.clearTimeout(playingTimerRef.current);
+      playingTimerRef.current = null;
+    }
     setPlayingKey(key);
     const result = await speakWord(cleanText, { accent, audioUrl });
+    if (reqSeq !== speakReqSeqRef.current) return;
     if (result === 'unsupported') {
       setFeedbackBanner('Trình duyệt này chưa hỗ trợ phát âm tự động.');
     }
+    if (playingTimerRef.current) {
+      window.clearTimeout(playingTimerRef.current);
+      playingTimerRef.current = null;
+    }
     playingTimerRef.current = window.setTimeout(() => {
+      if (reqSeq !== speakReqSeqRef.current) return;
       setPlayingKey((prev) => (prev === key ? null : prev));
       playingTimerRef.current = null;
     }, 900);
@@ -237,6 +262,7 @@ export default function VocabWordsView({
     }
 
     const reqSeq = ++lookupReqSeqRef.current;
+    const initialPhonetic = phoneticRef.current;
     setLookupLoading(true);
     setLookupNotice(null);
 
@@ -256,8 +282,8 @@ export default function VocabWordsView({
     }
 
     const filledParts = [];
-    if (result.phonetic) {
-      setPhonetic(result.phonetic);
+    if (result.phonetic && phoneticRef.current === initialPhonetic) {
+      setPhonetic((prev) => (prev === initialPhonetic ? result.phonetic : prev));
       filledParts.push('IPA');
     }
     if (result.audioUs) {
@@ -269,9 +295,9 @@ export default function VocabWordsView({
     if (result.audioUs || result.audioUk) {
       filledParts.push('phát âm');
     }
-    // Only fill example if empty; never overwrite meaning or remembered POS dropdown
-    if (!example.trim() && result.suggestedExample) {
-      setExample(result.suggestedExample);
+    // Only fill example if still empty; never overwrite user-entered text or remembered POS dropdown
+    if (!exampleRef.current.trim() && result.suggestedExample) {
+      setExample((prev) => (!prev.trim() ? result.suggestedExample : prev));
       filledParts.push('ví dụ');
     }
 
@@ -631,7 +657,10 @@ export default function VocabWordsView({
                   name="phonetic"
                   type="text"
                   value={phonetic}
-                  onChange={(e) => setPhonetic(e.target.value)}
+                  onChange={(e) => {
+                    phoneticRef.current = e.target.value;
+                    setPhonetic(e.target.value);
+                  }}
                   placeholder="/ɪn.vɔɪs/"
                   autoComplete="off"
                   className="vocab-input vocab-ipa-input"
@@ -672,7 +701,10 @@ export default function VocabWordsView({
                 name="example"
                 type="text"
                 value={example}
-                onChange={(e) => setExample(e.target.value)}
+                onChange={(e) => {
+                  exampleRef.current = e.target.value;
+                  setExample(e.target.value);
+                }}
                 placeholder="Nhập câu ví dụ minh họa..."
                 autoComplete="off"
                 className="vocab-input"
