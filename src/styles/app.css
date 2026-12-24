@@ -1128,15 +1128,72 @@ select.form-control {
   background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-main);
   border-radius: var(--radius-md);
-  padding: 0.75rem 1.15rem;
+  padding: 0.75rem 1.05rem;
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  max-width: min(440px, calc(100vw - 2rem));
   box-shadow: var(--shadow-lg);
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-main);
   animation: slideUp 0.25s var(--ease-spring);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.toast-action-btn {
+  flex-shrink: 0;
+  padding: 0.32rem 0.7rem;
+  border-radius: 9px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  background-color: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.toast-action-btn:hover {
+  background-color: #a7f3d0;
+  transform: translateY(-1px);
+}
+
+[data-theme='dark'] .toast-action-btn {
+  background-color: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.48);
+}
+
+[data-theme='dark'] .toast-action-btn:hover {
+  background-color: rgba(16, 185, 129, 0.34);
+}
+
+.toast-close-btn {
+  width: 26px;
+  height: 26px;
+  margin-left: 0.15rem;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .toast-container {
+    left: 0.85rem;
+    right: 0.85rem;
+    bottom: 5.25rem;
+  }
+
+  .toast {
+    max-width: 100%;
+  }
 }
 
 .toast-success {
@@ -3354,6 +3411,242 @@ select.form-control {
 .task-stat-card.tilt-3d:hover {
   border-color: var(--border-focus);
   box-shadow: 0 6px 0 var(--border-main), 0 14px 26px -10px rgba(16, 185, 129, 0.32);
+}
+
+/* ==========================================================================
+   TODAY SUMMARY STRIP (3-Tab Quick Bridge on Diary Tab)
+   ========================================================================== */
+
+.today-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .today-strip-grid {
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+  }
+}
+
+.today-strip-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 0.95rem 1.1rem;
+  text-align: left;
+  border: 1.5px solid var(--border-main);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 0 var(--border-main), var(--shadow-md);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 180ms var(--ease-spring), border-color 180ms ease,
+    box-shadow 200ms ease, background-color 180ms ease;
+}
+
+.today-strip-card:hover {
+  box-shadow: 0 6px 0 var(--border-main), 0 14px 26px -10px rgba(15, 23, 42, 0.22);
+}
+
+.today-strip-card.is-vocab:hover {
+  border-color: #0d9488;
+}
+
+.today-strip-card.is-tasks:hover {
+  border-color: #3b82f6;
+}
+
+.today-strip-card.has-overdue {
+  border-color: #fda4af;
+}
+
+[data-theme='dark'] .today-strip-card.has-overdue {
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+.today-strip-card.has-overdue:hover {
+  border-color: #f43f5e;
+}
+
+.today-strip-card.is-focus:hover {
+  border-color: #8b5cf6;
+}
+
+.today-strip-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform var(--transition-normal);
+}
+
+.today-strip-card:hover .today-strip-icon {
+  transform: scale(1.08);
+}
+
+.today-strip-icon.is-vocab {
+  background: rgba(13, 148, 136, 0.14);
+  color: #0f766e;
+}
+
+[data-theme='dark'] .today-strip-icon.is-vocab {
+  background: rgba(20, 184, 166, 0.18);
+  color: #5eead4;
+}
+
+.today-strip-icon.is-tasks {
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+}
+
+[data-theme='dark'] .today-strip-icon.is-tasks {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+.today-strip-icon.is-overdue {
+  background: rgba(244, 63, 94, 0.14);
+  color: #be123c;
+}
+
+[data-theme='dark'] .today-strip-icon.is-overdue {
+  background: rgba(251, 113, 133, 0.2);
+  color: #fda4af;
+}
+
+.today-strip-icon.is-focus {
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+}
+
+[data-theme='dark'] .today-strip-icon.is-focus {
+  background: rgba(167, 139, 250, 0.18);
+  color: #c4b5fd;
+}
+
+.today-strip-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.today-strip-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.today-strip-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.today-strip-metric-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.today-strip-value {
+  font-size: 1.32rem;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.today-strip-arrow {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 180ms var(--ease-spring), color 180ms ease;
+}
+
+.today-strip-card:hover .today-strip-arrow {
+  transform: translateX(3px);
+  color: var(--text-main);
+}
+
+.today-strip-sub {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+.today-strip-sub.is-vocab {
+  color: #0f766e;
+}
+
+[data-theme='dark'] .today-strip-sub.is-vocab {
+  color: #5eead4;
+}
+
+.today-strip-sub.is-done {
+  color: #047857;
+}
+
+[data-theme='dark'] .today-strip-sub.is-done {
+  color: #6ee7b7;
+}
+
+.today-strip-sub.is-overdue {
+  color: #be123c;
+}
+
+[data-theme='dark'] .today-strip-sub.is-overdue {
+  color: #fda4af;
+}
+
+.today-strip-sub.is-focus {
+  color: #6d28d9;
+}
+
+[data-theme='dark'] .today-strip-sub.is-focus {
+  color: #c4b5fd;
+}
+
+.today-strip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: var(--radius-full);
+  font-size: 0.69rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.today-strip-pill.is-done {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+[data-theme='dark'] .today-strip-pill.is-done {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+}
+
+.today-strip-pill.is-overdue {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+[data-theme='dark'] .today-strip-pill.is-overdue {
+  background: rgba(244, 63, 94, 0.24);
+  color: #fecdd3;
 }
 
 /* Reduced Motion Support */

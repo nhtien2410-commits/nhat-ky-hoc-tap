@@ -13,6 +13,14 @@ import {
   emitCatPet,
   subscribeCatPet,
 } from './catPetBus.js';
+import {
+  DAILY_BRIDGE_STORAGE_KEY,
+  DAILY_ENGLISH_WORD_THRESHOLD,
+  getDailyVocabActivity,
+  recordDailyVocabActivity,
+  markAutoCheckDismissed,
+  shouldAutoCheckEnglishHabit,
+} from './dailyBridgeService.js';
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -128,5 +136,59 @@ describe('Phase 2: Pomodoro service', () => {
     assert.ok(buildCatMessage('quiz_wrong').length > 0);
     assert.ok(buildCatMessage('day_complete').length > 0);
     assert.ok(buildCatMessage('welcome').length > 0);
+  });
+});
+
+describe('Phase 2: Daily 3-tab automation bridge', () => {
+  it('auto-checks English habit after 5 added words or 1 quiz, and respects undo dismissal', () => {
+    const store = createMemoryStorage();
+    const emptyDay = { knowledge: false, english: false, reading: false };
+
+    for (let i = 0; i < DAILY_ENGLISH_WORD_THRESHOLD - 1; i += 1) {
+      const act = recordDailyVocabActivity('2026-12-24', 'word_added', store);
+      assert.equal(shouldAutoCheckEnglishHabit(emptyDay, act), false);
+    }
+
+    const fifth = recordDailyVocabActivity('2026-12-24', 'word_added', store);
+    assert.equal(fifth.wordsAdded, DAILY_ENGLISH_WORD_THRESHOLD);
+    assert.equal(shouldAutoCheckEnglishHabit(emptyDay, fifth), true);
+    assert.equal(shouldAutoCheckEnglishHabit({ ...emptyDay, english: true }, fifth), false);
+
+    markAutoCheckDismissed('2026-12-24', store);
+    const afterQuiz = recordDailyVocabActivity('2026-12-24', 'quiz_completed', store);
+    assert.equal(afterQuiz.quizzesCompleted, 1);
+    assert.equal(afterQuiz.autoCheckedDismissed, true);
+    assert.equal(shouldAutoCheckEnglishHabit(emptyDay, afterQuiz), false);
+  });
+
+  it('triggers auto-check on pomodoro_english or quiz_completed and prunes to 14 days safely', () => {
+    const store = createMemoryStorage({ [DAILY_BRIDGE_STORAGE_KEY]: '{invalid-json' });
+    const emptyDay = { knowledge: false, english: false, reading: false };
+
+    const fromPomo = recordDailyVocabActivity('2026-12-24', 'pomodoro_english', store);
+    assert.equal(fromPomo.pomodoroEnglishDone, true);
+    assert.equal(shouldAutoCheckEnglishHabit(emptyDay, fromPomo), true);
+
+    const fromQuiz = recordDailyVocabActivity('2026-12-25', 'quiz_completed', store);
+    assert.equal(fromQuiz.quizzesCompleted, 1);
+    assert.equal(shouldAutoCheckEnglishHabit(emptyDay, fromQuiz), true);
+
+    // Unknown event type does not trigger auto-check
+    const ignored = recordDailyVocabActivity('2026-12-26', 'unknown_event', store);
+    assert.equal(shouldAutoCheckEnglishHabit(emptyDay, ignored), false);
+
+    // Keep at most 14 most recent days
+    for (let d = 1; d <= 20; d += 1) {
+      const key = `2026-12-${String(d).padStart(2, '0')}`;
+      recordDailyVocabActivity(key, 'word_added', store);
+    }
+    const saved = JSON.parse(store.getItem(DAILY_BRIDGE_STORAGE_KEY));
+    assert.equal(Object.keys(saved).length, 14);
+    assert.equal(saved['2026-12-01'], undefined);
+    assert.equal(saved['2026-12-26'], undefined);
+    assert.equal(getDailyVocabActivity('2026-12-26', store).wordsAdded, 0);
+    assert.equal(saved['2026-12-24'].pomodoroEnglishDone, true);
+    assert.equal(saved['2026-12-25'].quizzesCompleted, 1);
+    assert.equal(getDailyVocabActivity('2026-12-20', store).wordsAdded, 1);
   });
 });

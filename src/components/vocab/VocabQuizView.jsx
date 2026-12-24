@@ -72,6 +72,8 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 export default function VocabQuizView({
   words,
   srsLaunchSeq = 0,
+  onConsumeSrsLaunch,
+  onQuizComplete,
   onRecordResult,
   onGoToWords,
 }) {
@@ -191,7 +193,7 @@ export default function VocabQuizView({
     [handleSpeak]
   );
 
-  // Sync when user clicks "Ôn ngay" on the SRS Golden Time banner
+  // Sync when user clicks "Ôn ngay" on the SRS Golden Time banner or Today Strip
   useEffect(() => {
     if (srsLaunchSeq > 0 && srsLaunchSeq !== lastSrsLaunchSeqRef.current) {
       lastSrsLaunchSeqRef.current = srsLaunchSeq;
@@ -208,8 +210,9 @@ export default function VocabQuizView({
         setDueOnly(false);
         setSrsBannerNotice('Tuyệt vời! Bạn đã ôn xong tất cả từ đến hạn hôm nay.');
       }
+      onConsumeSrsLaunch?.(srsLaunchSeq);
     }
-  }, [srsLaunchSeq, dueWordsAll.length, stopActiveSpeech]);
+  }, [srsLaunchSeq, dueWordsAll.length, stopActiveSpeech, onConsumeSrsLaunch]);
 
   // Focus input automatically when a Cloze or Dictation question opens
   useEffect(() => {
@@ -355,6 +358,12 @@ export default function VocabQuizView({
     stopActiveSpeech();
     if (currentIndex + 1 >= questions.length) {
       const correctNow = records.filter((r) => r.isCorrect).length;
+      if (records.length > 0) {
+        onQuizComplete?.({
+          totalCount: records.length,
+          correctCount: correctNow,
+        });
+      }
       if (records.length > 0 && correctNow === records.length) {
         celebrationManager.burst(
           window.innerWidth / 2,
@@ -381,6 +390,7 @@ export default function VocabQuizView({
     currentIndex,
     questions,
     records,
+    onQuizComplete,
     playQuestionAudio,
     dictationAccent,
     dictationRate,

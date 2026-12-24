@@ -28,10 +28,17 @@ import TaskFilterBar from './components/TaskFilterBar';
 
 // Part 3: Integrated 3D Vocabulary & TOEIC Study Module + Cursor Cat Pet
 import VocabSection from './components/vocab/VocabSection';
+import TodaySummaryStrip from './components/TodaySummaryStrip';
 import CursorCatPet from './components/CursorCatPet';
 import { emitCatPet } from './services/catPetBus';
 import { loadWordsWithCleanup } from './services/vocabStorage';
+import { getDueWords } from './services/vocabSrs';
 import { loadPomodoroHistory } from './services/pomodoroService';
+import {
+  recordDailyVocabActivity,
+  markAutoCheckDismissed,
+  shouldAutoCheckEnglishHabit,
+} from './services/dailyBridgeService';
 
 import './styles/app.css';
 
@@ -55,8 +62,18 @@ export default function App() {
     return saved === 'tasks' || saved === 'vocab' || saved === 'diary' ? saved : 'diary';
   });
 
-  // Vocabulary count for top navigation badge
-  const [vocabCount, setVocabCount] = useState(() => loadWordsWithCleanup().words.length);
+  // Vocabulary counts & external SRS launch signal (Today Strip -> Vocab Quiz SRS)
+  const [initialVocabStats] = useState(() => {
+    const initialWords = loadWordsWithCleanup().words;
+    return {
+      total: initialWords.length,
+      due: getDueWords(initialWords).length,
+    };
+  });
+  const [vocabCount, setVocabCount] = useState(initialVocabStats.total);
+  const [dueVocabCount, setDueVocabCount] = useState(initialVocabStats.due);
+  const [externalSrsLaunchSeq, setExternalSrsLaunchSeq] = useState(0);
+  const nextExternalSrsSeqRef = useRef(0);
 
   // Cute Cursor Cat Pet toggle (ON by default, persisted in localStorage)
   const [catPetEnabled, setCatPetEnabled] = useState(() => {
@@ -72,23 +89,99 @@ export default function App() {
     setCatPetEnabled((prev) => !prev);
   }, []);
 
-  // Pomodoro focus stats & external popover open signal (consumed by Tasks 5 & 8)
+  // Toast notifications
+  const [toasts, setToasts] = useState([]);
+
+  // Track previous 100% completion state to avoid repeating grand celebration
+  const prev100CelebrationMonthRef = useRef(null);
+
+  // Toast trigger helper (supports optional action button, e.g. Undo)
+  const addToast = useCallback((message, type = 'info', options = {}) => {
+    const id = Date.now() + Math.random().toString(36).substring(2, 6);
+    const action =
+      options?.action &&
+      options.action.label &&
+      typeof options.action.onClick === 'function'
+        ? options.action
+        : null;
+    const duration = Number.isFinite(options?.duration)
+      ? options.duration
+      : action
+        ? 6000
+        : 4000;
+    setToasts((prev) => [...prev, { id, message, type, action }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, duration);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // 3-tab automation: auto-check today's "Học Tiếng Anh" habit after qualifying activity
+  const maybeAutoCheckEnglishHabit = useCallback(
+    (eventType) => {
+      const dateKey = formatDateKey(new Date());
+      const activity = recordDailyVocabActivity(dateKey, eventType);
+      const dayRecord = storageService.getDayData(dateKey);
+
+      if (!shouldAutoCheckEnglishHabit(dayRecord, activity)) return;
+
+      storageService.updateDayData(dateKey, { english: true });
+
+      const message =
+        eventType === 'quiz_completed'
+          ? 'Đã tự động đánh dấu "Học Tiếng Anh" hôm nay sau bài luyện tập!'
+          : eventType === 'pomodoro_english'
+            ? 'Đã tự động đánh dấu "Học Tiếng Anh" hôm nay sau phiên Pomodoro!'
+            : 'Đã tự động đánh dấu "Học Tiếng Anh" hôm nay sau khi thêm đủ 5 từ mới!';
+
+      addToast(message, 'success', {
+        duration: 6000,
+        action: {
+          label: 'Hoàn tác',
+          onClick: () => {
+            markAutoCheckDismissed(dateKey);
+            storageService.updateDayData(dateKey, { english: false });
+            addToast('Đã hoàn tác dấu "Học Tiếng Anh" hôm nay.', 'info');
+          },
+        },
+      });
+    },
+    [addToast]
+  );
+
+  const handleVocabActivity = useCallback(
+    (eventType) => {
+      maybeAutoCheckEnglishHabit(eventType);
+    },
+    [maybeAutoCheckEnglishHabit]
+  );
+
+  // Pomodoro focus stats & external popover open signal (consumed by Today Strip & Ctrl+K)
   const [pomodoroOpenSignal, setPomodoroOpenSignal] = useState(0);
   const [todayPomodoroStats, setTodayPomodoroStats] = useState(() => {
     const history = loadPomodoroHistory();
     return history[formatDateKey(new Date())] || { minutes: 0, sessions: 0, lastTarget: '' };
   });
 
-  const handlePomodoroComplete = useCallback(({ todayStats }) => {
-    if (todayStats) {
-      setTodayPomodoroStats(todayStats);
-      return;
-    }
-    const history = loadPomodoroHistory();
-    setTodayPomodoroStats(
-      history[formatDateKey(new Date())] || { minutes: 0, sessions: 0, lastTarget: '' }
-    );
-  }, []);
+  const handlePomodoroComplete = useCallback(
+    ({ targetType, todayStats }) => {
+      if (todayStats) {
+        setTodayPomodoroStats(todayStats);
+      } else {
+        const history = loadPomodoroHistory();
+        setTodayPomodoroStats(
+          history[formatDateKey(new Date())] || { minutes: 0, sessions: 0, lastTarget: '' }
+        );
+      }
+      if (targetType === 'english') {
+        maybeAutoCheckEnglishHabit('pomodoro_english');
+      }
+    },
+    [maybeAutoCheckEnglishHabit]
+  );
 
   // Calendar current view date (defaults to current month and year - SHARED across both tabs)
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -143,25 +236,6 @@ export default function App() {
   // Auth state
   const [currentUser, setCurrentUser] = useState(null);
 
-  // Toast notifications
-  const [toasts, setToasts] = useState([]);
-
-  // Track previous 100% completion state to avoid repeating grand celebration
-  const prev100CelebrationMonthRef = useRef(null);
-
-  // Toast trigger helper
-  const addToast = useCallback((message, type = 'info') => {
-    const id = Date.now() + Math.random().toString(36).substring(2, 6);
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
-  }, []);
-
-  const dismissToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
   // Set HTML theme attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -190,7 +264,9 @@ export default function App() {
     const unsubscribeAuth = onAuthChange(async (user) => {
       setCurrentUser(user);
       taskService.setCurrentUser(user);
-      setVocabCount(loadWordsWithCleanup(user?.uid || null).words.length);
+      const userWords = loadWordsWithCleanup(user?.uid || null).words;
+      setVocabCount(userWords.length);
+      setDueVocabCount(getDueWords(userWords).length);
       await storageService.handleUserChange(user);
     });
     return () => unsubscribeAuth();
@@ -452,6 +528,37 @@ export default function App() {
     return (taskData.tasks || []).filter((t) => t.dueDate === todayStr).length;
   }, [taskData.tasks, todayStr]);
 
+  const todayDateKey = formatDateKey(new Date());
+  const todayTasksCount = useMemo(
+    () =>
+      (taskData.tasks || []).filter(
+        (t) => t.status !== TASK_STATUS.COMPLETED && t.dueDate === todayDateKey
+      ).length,
+    [taskData.tasks, todayDateKey]
+  );
+  const overdueTasksCount = useMemo(
+    () =>
+      (taskData.tasks || []).filter(
+        (t) => t.status !== TASK_STATUS.COMPLETED && t.dueDate && t.dueDate < todayDateKey
+      ).length,
+    [taskData.tasks, todayDateKey]
+  );
+  const todayEnglishDone = Boolean(studyData[todayDateKey]?.english);
+
+  const handleGoSrsReviewFromStrip = useCallback(() => {
+    nextExternalSrsSeqRef.current += 1;
+    setExternalSrsLaunchSeq(nextExternalSrsSeqRef.current);
+    handleTabChange('vocab');
+  }, [handleTabChange]);
+
+  const handleConsumeExternalSrsLaunch = useCallback((consumedSeq) => {
+    setExternalSrsLaunchSeq((prev) => (prev === consumedSeq ? 0 : prev));
+  }, []);
+
+  const handleOpenPomodoroFromStrip = useCallback(() => {
+    setPomodoroOpenSignal((prev) => prev + 1);
+  }, []);
+
   // Count tasks that need MY action: (assigned to me and not completed) + (pending approvals waiting for me)
   const pendingTaskCount = useMemo(() => {
     if (!currentUser) return 0;
@@ -683,6 +790,18 @@ export default function App() {
         {/* ================= PART 1: DIARY CALENDAR ================= */}
         {activeTab === 'diary' && (
           <>
+            {/* Cross-tab Today Summary Strip linking SRS, Group Tasks, and Pomodoro */}
+            <TodaySummaryStrip
+              dueVocabCount={dueVocabCount}
+              todayTasksCount={todayTasksCount}
+              overdueTasksCount={overdueTasksCount}
+              todayFocusMinutes={todayPomodoroStats.minutes || 0}
+              todayEnglishDone={todayEnglishDone}
+              onGoSrsReview={handleGoSrsReviewFromStrip}
+              onGoTasks={() => handleTabChange('tasks')}
+              onOpenPomodoro={handleOpenPomodoroFromStrip}
+            />
+
             {/* Monthly stats banner with animated numbers & pulsing streak */}
             <StatsOverview 
               stats={stats} 
@@ -711,6 +830,10 @@ export default function App() {
               theme={theme}
               currentUser={currentUser}
               onWordCountChange={setVocabCount}
+              onDueCountChange={setDueVocabCount}
+              onVocabActivity={handleVocabActivity}
+              externalSrsLaunchSeq={externalSrsLaunchSeq}
+              onConsumeExternalSrsLaunch={handleConsumeExternalSrsLaunch}
             />
           </main>
         )}

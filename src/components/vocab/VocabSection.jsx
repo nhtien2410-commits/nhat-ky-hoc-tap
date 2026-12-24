@@ -27,7 +27,15 @@ import VocabQuizView from './VocabQuizView';
 import VocabWordsView from './VocabWordsView';
 import '../../styles/vocab.css';
 
-export default function VocabSection({ theme, currentUser, onWordCountChange }) {
+export default function VocabSection({
+  theme,
+  currentUser,
+  onWordCountChange,
+  onDueCountChange,
+  onVocabActivity,
+  externalSrsLaunchSeq = 0,
+  onConsumeExternalSrsLaunch,
+}) {
   const activeUid = currentUser?.uid || null;
   const isGoogleUser = Boolean(currentUser && !currentUser.isDemo);
 
@@ -43,6 +51,8 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
   const [cloudSyncStatus, setCloudSyncStatus] = useState('local');
   const [mascotSignal, setMascotSignal] = useState({ type: null, message: '', seq: 0 });
   const [srsLaunchSeq, setSrsLaunchSeq] = useState(0);
+  const nextSrsLaunchSeqRef = useRef(0);
+  const lastExternalSrsSeqRef = useRef(0);
   const hasAnnouncedDueRef = useRef(false);
 
   const triggerMascot = useCallback((type, message) => {
@@ -233,6 +243,10 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
   const dueWords = useMemo(() => getDueWords(words), [words]);
 
   useEffect(() => {
+    onDueCountChange?.(dueWords.length);
+  }, [dueWords.length, onDueCountChange]);
+
+  useEffect(() => {
     if (hasAnnouncedDueRef.current || dueWords.length === 0) return;
     hasAnnouncedDueRef.current = true;
     emitCatPet('srs_due', { count: dueWords.length });
@@ -268,9 +282,10 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
       });
       triggerMascot('celebrate', `Tuyệt vời! Đã lưu "${input.word}"!`);
       emitCatPet('word_added', { word: input.word });
+      onVocabActivity?.('word_added');
       return true;
     },
-    [triggerMascot]
+    [triggerMascot, onVocabActivity]
   );
 
   const handleUpdateWord = useCallback((id, input) => {
@@ -342,9 +357,30 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
   );
 
   const handleStartSrsReview = useCallback(() => {
+    nextSrsLaunchSeqRef.current += 1;
     setActiveSubTab('quiz');
-    setSrsLaunchSeq((prev) => prev + 1);
+    setSrsLaunchSeq(nextSrsLaunchSeqRef.current);
   }, []);
+
+  const handleConsumeSrsLaunch = useCallback((consumedSeq) => {
+    setSrsLaunchSeq((prev) => (prev === consumedSeq ? 0 : prev));
+  }, []);
+
+  const handleQuizComplete = useCallback(() => {
+    onVocabActivity?.('quiz_completed');
+  }, [onVocabActivity]);
+
+  // Honor SRS review requests initiated from outside (e.g. Diary Today Strip)
+  useEffect(() => {
+    if (
+      externalSrsLaunchSeq > 0 &&
+      externalSrsLaunchSeq !== lastExternalSrsSeqRef.current
+    ) {
+      lastExternalSrsSeqRef.current = externalSrsLaunchSeq;
+      handleStartSrsReview();
+      onConsumeExternalSrsLaunch?.(externalSrsLaunchSeq);
+    }
+  }, [externalSrsLaunchSeq, handleStartSrsReview, onConsumeExternalSrsLaunch]);
 
   const handleCreateNote = useCallback(() => {
     const now = Date.now();
@@ -467,6 +503,8 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         <VocabQuizView
           words={words}
           srsLaunchSeq={srsLaunchSeq}
+          onConsumeSrsLaunch={handleConsumeSrsLaunch}
+          onQuizComplete={handleQuizComplete}
           onRecordResult={handleRecordQuizResult}
           onGoToWords={handleGoToWords}
         />
