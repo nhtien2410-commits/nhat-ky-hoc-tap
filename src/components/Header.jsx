@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import {
   BookOpen,
+  Cat,
   Sun,
   Moon,
   Download,
@@ -36,6 +37,8 @@ const BRAND_META = {
 function Header({
   theme,
   onToggleTheme,
+  catPetEnabled = true,
+  onToggleCatPet,
   onExport,
   onImport,
   onOpenSyncModal,
@@ -165,6 +168,23 @@ function Header({
               <span className="btn-label-desktop">Nhập</span>
             </button>
           </>
+        )}
+
+        {onToggleCatPet && (
+          <button
+            type="button"
+            className={`btn btn-icon ${catPetEnabled ? 'btn-cat-active' : ''}`}
+            onClick={onToggleCatPet}
+            aria-pressed={catPetEnabled}
+            title={
+              catPetEnabled
+                ? 'Đang bật linh thú mèo (bấm để ẩn)'
+                : 'Bật linh thú mèo đi theo chuột'
+            }
+            aria-label={catPetEnabled ? 'Ẩn linh thú mèo' : 'Bật linh thú mèo'}
+          >
+            <Cat size={19} />
+          </button>
         )}
 
         <button

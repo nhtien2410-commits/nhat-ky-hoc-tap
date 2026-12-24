@@ -5,6 +5,7 @@ import {
   saveRemoteVocabData,
   subscribeToRemoteVocabData,
 } from '../../services/firebaseService';
+import { emitCatPet } from '../../services/catPetBus';
 import {
   clearGuestVocabStorage,
   loadVocabFormPrefs,
@@ -249,6 +250,7 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         return [newWord, ...prev];
       });
       triggerMascot('celebrate', `Tuyệt vời! Đã lưu "${input.word}"!`);
+      emitCatPet('word_added', { word: input.word });
       return true;
     },
     [triggerMascot]
@@ -297,8 +299,10 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
       );
       if (isCorrect) {
         triggerMascot('celebrate', 'Chuẩn xác! Quá đỉnh luôn!');
+        emitCatPet('quiz_correct');
       } else {
         triggerMascot('encourage', 'Không sao đâu, nhớ kỹ từ này nhé!');
+        emitCatPet('quiz_wrong');
       }
     },
     [triggerMascot]

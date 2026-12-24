@@ -26,8 +26,10 @@ import UserProfileModal from './components/UserProfileModal';
 import TaskStatsAndFilters from './components/TaskStatsAndFilters';
 import TaskFilterBar from './components/TaskFilterBar';
 
-// Part 3: Integrated 3D Vocabulary & TOEIC Study Module
+// Part 3: Integrated 3D Vocabulary & TOEIC Study Module + Cursor Cat Pet
 import VocabSection from './components/vocab/VocabSection';
+import CursorCatPet from './components/CursorCatPet';
+import { emitCatPet } from './services/catPetBus';
 import { loadWordsWithCleanup } from './services/vocabStorage';
 
 import './styles/app.css';
@@ -54,6 +56,20 @@ export default function App() {
 
   // Vocabulary count for top navigation badge
   const [vocabCount, setVocabCount] = useState(() => loadWordsWithCleanup().words.length);
+
+  // Cute Cursor Cat Pet toggle (ON by default, persisted in localStorage)
+  const [catPetEnabled, setCatPetEnabled] = useState(() => {
+    const saved = localStorage.getItem('study_tracker_cat_pet');
+    return saved === null ? true : saved === 'true';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('study_tracker_cat_pet', String(catPetEnabled));
+  }, [catPetEnabled]);
+
+  const handleToggleCatPet = useCallback(() => {
+    setCatPetEnabled((prev) => !prev);
+  }, []);
 
   // Calendar current view date (defaults to current month and year - SHARED across both tabs)
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -253,6 +269,7 @@ export default function App() {
       const x = clickCoords?.x || window.innerWidth / 2;
       const y = clickCoords?.y || window.innerHeight / 2;
       celebrationManager.burst(x, y, 'day_complete');
+      emitCatPet('day_complete');
     }
   }, []);
 
@@ -609,6 +626,9 @@ export default function App() {
       {/* 3D / Particle Celebration Overlay Canvas */}
       <CelebrationCanvas />
 
+      {/* Cute Cursor-Following Cat Pet Companion */}
+      <CursorCatPet enabled={catPetEnabled} />
+
       <div className="app-container">
         {/* Offline Warning Banner (Section 8) */}
         {!isOnline && (
@@ -622,6 +642,8 @@ export default function App() {
         <Header 
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          catPetEnabled={catPetEnabled}
+          onToggleCatPet={handleToggleCatPet}
           onExport={handleExport}
           onImport={handleImport}
           onOpenSyncModal={() => setIsSyncModalOpen(true)}

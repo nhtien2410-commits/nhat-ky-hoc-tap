@@ -1,0 +1,275 @@
+/* ==========================================================================
+   CURSOR CAT PET — CUTE 3D-SHADED COMPANION FOLLOWING THE MOUSE
+   Pointer-events: none so it NEVER blocks clicking or typing anywhere!
+   ========================================================================== */
+
+.cat-pet-root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1300;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.cat-pet-root.is-docked {
+  top: auto;
+  left: auto;
+  right: 14px;
+  bottom: 76px;
+  transform: none !important;
+}
+
+.cat-pet-body-wrap {
+  position: relative;
+  width: 58px;
+  height: 58px;
+}
+
+.cat-pet-flip {
+  width: 100%;
+  height: 100%;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cat-pet-flip.facing-left {
+  transform: scaleX(-1);
+}
+
+.cat-pet-svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Idle gentle breathing */
+.cat-pet-body-wrap.is-idle {
+  animation: catIdleBreathe 2.8s ease-in-out infinite;
+}
+
+/* Trotting bounce while chasing cursor */
+.cat-pet-body-wrap.is-walking {
+  animation: catWalkBounce 0.34s ease-in-out infinite;
+}
+
+.cat-pet-body-wrap.is-walking .paw-left {
+  animation: catPawStepA 0.34s ease-in-out infinite;
+  transform-origin: 35px 76px;
+}
+
+.cat-pet-body-wrap.is-walking .paw-right {
+  animation: catPawStepB 0.34s ease-in-out infinite;
+  transform-origin: 57px 76px;
+}
+
+/* Happy joyful jump when saving a vocab word or getting a quiz right! */
+.cat-pet-body-wrap.mood-happy {
+  animation: catHappyJump 0.58s cubic-bezier(0.34, 1.56, 0.64, 1) 2;
+}
+
+.cat-pet-body-wrap.mood-encourage {
+  animation: catEncourageWiggle 0.55s ease-in-out 2;
+}
+
+.cat-pet-body-wrap.mood-wave {
+  animation: catWaveHop 0.6s ease-in-out 2;
+}
+
+/* Tail gentle wag */
+.cat-tail {
+  transform-origin: 24px 61px;
+  animation: catTailWag 2.1s ease-in-out infinite;
+}
+
+.cat-pet-body-wrap.mood-happy .cat-tail,
+.cat-pet-body-wrap.is-walking .cat-tail {
+  animation-duration: 0.45s;
+}
+
+/* Natural eye blinking */
+.cat-eyes {
+  transform-origin: 46px 34.5px;
+  animation: catBlink 4.2s ease-in-out infinite;
+}
+
+/* Floating Speech Bubble */
+.cat-pet-bubble {
+  position: absolute;
+  min-width: 170px;
+  max-width: 245px;
+  padding: 0.5rem 0.8rem;
+  border-radius: 16px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid rgba(20, 184, 166, 0.48);
+  box-shadow: 0 4px 0 rgba(13, 148, 136, 0.22), 0 12px 24px -6px rgba(15, 23, 42, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: catBubblePop 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[data-theme='dark'] .cat-pet-bubble {
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.95);
+  border-color: rgba(45, 212, 191, 0.55);
+  box-shadow: 0 4px 0 rgba(13, 148, 136, 0.35), 0 14px 28px -6px rgba(0, 0, 0, 0.55);
+}
+
+.cat-pet-bubble.mood-happy {
+  background: linear-gradient(135deg, #0d9488 0%, #7c3aed 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 0 #4c1d95, 0 12px 24px -4px rgba(124, 58, 237, 0.48);
+}
+
+.cat-pet-bubble.mood-encourage {
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 0 #9a3412, 0 12px 22px -4px rgba(234, 88, 12, 0.42);
+}
+
+.cat-pet-bubble.place-above {
+  bottom: calc(100% + 8px);
+}
+
+.cat-pet-bubble.place-below {
+  top: calc(100% + 8px);
+}
+
+.cat-pet-bubble.align-left {
+  left: 0;
+}
+
+.cat-pet-bubble.align-right {
+  right: 0;
+}
+
+/* Floating Mini Sparkles & Hearts */
+.cat-pet-sparkles {
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+}
+
+.cat-sparkle {
+  position: absolute;
+  font-size: 0.8rem;
+  font-weight: 800;
+  animation: catSparkleFloat 1.1s ease-out forwards;
+}
+
+.cat-sparkle.s1 {
+  left: 4px;
+  top: 6px;
+  color: #fbbf24;
+}
+
+.cat-sparkle.s2 {
+  right: 2px;
+  top: 0;
+  color: #fb7185;
+  animation-delay: 0.12s;
+}
+
+.cat-sparkle.s3 {
+  left: 24px;
+  top: -8px;
+  color: #2dd4bf;
+  animation-delay: 0.22s;
+}
+
+/* Header Cat Toggle Active Tint */
+.btn-cat-active {
+  border-color: rgba(249, 115, 22, 0.55) !important;
+  background: rgba(251, 146, 60, 0.14) !important;
+  color: #ea580c !important;
+}
+
+[data-theme='dark'] .btn-cat-active {
+  border-color: rgba(251, 146, 60, 0.55) !important;
+  background: rgba(249, 115, 22, 0.18) !important;
+  color: #fdba74 !important;
+}
+
+@keyframes catIdleBreathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.025); }
+}
+
+@keyframes catWalkBounce {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-5px) rotate(3deg); }
+}
+
+@keyframes catPawStepA {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes catPawStepB {
+  0%, 100% { transform: translateY(-4px); }
+  50% { transform: translateY(0); }
+}
+
+@keyframes catHappyJump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-16px) scale(1.1); }
+  75% { transform: translateY(-3px) scale(0.96); }
+}
+
+@keyframes catEncourageWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  75% { transform: rotate(10deg); }
+}
+
+@keyframes catWaveHop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-9px) rotate(5deg); }
+}
+
+@keyframes catTailWag {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(14deg); }
+}
+
+@keyframes catBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+
+@keyframes catBubblePop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes catSparkleFloat {
+  0% {
+    opacity: 1;
+    transform: translateY(4px) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-pet-body-wrap,
+  .cat-tail,
+  .cat-eyes,
+  .cat-paw,
+  .cat-sparkle {
+    animation: none !important;
+  }
+}
