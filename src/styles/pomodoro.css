@@ -1,0 +1,408 @@
+/* ==========================================================================
+   POMODORO FOCUS TIMER — COMPACT HEADER PILL & 3D GLASS POPOVER
+   ========================================================================== */
+
+/* Keep Header popovers (Pomodoro, Notifications) above main glass panels, below modals */
+.app-header {
+  position: relative;
+  z-index: 40;
+}
+
+.pomodoro-widget {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pomodoro-trigger {
+  position: relative;
+  min-height: 40px;
+}
+
+.pomodoro-trigger.is-active {
+  padding: 0 0.72rem 0 0.25rem;
+  gap: 0.4rem;
+  border-color: rgba(20, 184, 166, 0.55);
+  background: rgba(20, 184, 166, 0.12);
+  color: #0f766e;
+  box-shadow: 0 3px 0 rgba(13, 148, 136, 0.25), var(--shadow-sm);
+}
+
+[data-theme='dark'] .pomodoro-trigger.is-active {
+  border-color: rgba(45, 212, 191, 0.55);
+  background: rgba(20, 184, 166, 0.18);
+  color: #5eead4;
+}
+
+.pomodoro-trigger.is-active.is-break {
+  border-color: rgba(14, 165, 233, 0.55);
+  background: rgba(14, 165, 233, 0.12);
+  color: #0369a1;
+  box-shadow: 0 3px 0 rgba(14, 165, 233, 0.25), var(--shadow-sm);
+}
+
+[data-theme='dark'] .pomodoro-trigger.is-active.is-break {
+  color: #7dd3fc;
+}
+
+.pomodoro-trigger.is-paused {
+  border-style: dashed;
+}
+
+.pomodoro-trigger-icon-wrap {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pomodoro-mini-ring {
+  position: absolute;
+  inset: -1px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.pomodoro-mini-ring-bg {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.28);
+  stroke-width: 2.5;
+}
+
+.pomodoro-mini-ring-fill {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 220ms linear;
+}
+
+.pomodoro-trigger-time {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Popover Card */
+.pomodoro-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 332px;
+  max-width: calc(100vw - 24px);
+  padding: 1rem;
+  border-radius: 18px;
+  z-index: 1050;
+  border: 1.5px solid var(--border-main);
+  box-shadow: 0 6px 0 rgba(15, 23, 42, 0.08), 0 18px 36px -8px rgba(15, 23, 42, 0.26);
+  animation: slideUp 180ms var(--ease-smooth);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+[data-theme='dark'] .pomodoro-popover {
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.38), 0 20px 42px -10px rgba(0, 0, 0, 0.65);
+}
+
+.pomodoro-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pomodoro-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pomodoro-popover-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.pomodoro-phase-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.14);
+  color: #6d28d9;
+}
+
+[data-theme='dark'] .pomodoro-phase-badge {
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
+}
+
+.pomodoro-phase-badge.is-break {
+  background: rgba(14, 165, 233, 0.15);
+  color: #0369a1;
+}
+
+[data-theme='dark'] .pomodoro-phase-badge.is-break {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+}
+
+.pomodoro-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.pomodoro-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.pomodoro-icon-btn:hover {
+  background: var(--bg-input);
+  color: var(--text-main);
+  border-color: var(--border-focus);
+}
+
+.pomodoro-icon-btn.is-on {
+  color: #0d9488;
+  border-color: rgba(13, 148, 136, 0.5);
+  background: rgba(20, 184, 166, 0.12);
+}
+
+/* Circular Dial */
+.pomodoro-dial-wrap {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  margin: 0.15rem auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pomodoro-dial-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.pomodoro-dial-track {
+  fill: none;
+  stroke: var(--border-main);
+  stroke-width: 9;
+  opacity: 0.55;
+}
+
+.pomodoro-dial-progress {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 220ms linear;
+}
+
+.pomodoro-dial-center {
+  position: absolute;
+  inset: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.2rem;
+}
+
+.pomodoro-dial-time {
+  font-family: var(--font-mono);
+  font-size: 2.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-main);
+  letter-spacing: -0.03em;
+}
+
+.pomodoro-dial-target {
+  max-width: 112px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Sections */
+.pomodoro-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.pomodoro-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pomodoro-presets,
+.pomodoro-targets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+.pomodoro-preset-chip,
+.pomodoro-target-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  padding: 0.4rem 0.35rem;
+  border-radius: 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1.5px solid var(--border-main);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: all 150ms ease;
+  white-space: nowrap;
+}
+
+.pomodoro-preset-chip:hover:not(:disabled),
+.pomodoro-target-chip:hover:not(:disabled) {
+  border-color: var(--border-focus);
+  color: var(--text-main);
+}
+
+.pomodoro-preset-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pomodoro-preset-chip.is-selected,
+.pomodoro-target-chip.is-selected {
+  background: rgba(20, 184, 166, 0.14);
+  border-color: #0d9488;
+  color: #0f766e;
+}
+
+[data-theme='dark'] .pomodoro-preset-chip.is-selected,
+[data-theme='dark'] .pomodoro-target-chip.is-selected {
+  background: rgba(45, 212, 191, 0.18);
+  border-color: #2dd4bf;
+  color: #5eead4;
+}
+
+.pomodoro-task-select {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1.5px solid var(--border-main);
+  background: var(--bg-input);
+  color: var(--text-main);
+}
+
+.pomodoro-task-select:focus {
+  border-color: var(--border-focus);
+  outline: none;
+}
+
+/* Primary Actions */
+.pomodoro-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pomodoro-btn-main {
+  flex: 1;
+  justify-content: center;
+}
+
+.pomodoro-btn-main.is-break {
+  background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%);
+  border-color: #0369a1;
+  box-shadow: 0 4px 0 #0369a1, 0 8px 18px -4px rgba(14, 165, 233, 0.4);
+}
+
+.pomodoro-btn-secondary {
+  justify-content: center;
+  padding-inline: 0.78rem;
+}
+
+/* Today Summary Footer */
+.pomodoro-footer {
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+.pomodoro-footer-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.pomodoro-footer-icon {
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+.pomodoro-footer-last {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Narrow Mobile Header — Icon-only trigger + popover anchored cleanly below header */
+@media (max-width: 640px) {
+  .pomodoro-widget {
+    position: static;
+  }
+
+  .pomodoro-trigger.is-active {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .pomodoro-trigger-time {
+    display: none;
+  }
+
+  .pomodoro-popover {
+    top: calc(100% + 8px);
+    right: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+  }
+}

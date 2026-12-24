@@ -31,6 +31,7 @@ import VocabSection from './components/vocab/VocabSection';
 import CursorCatPet from './components/CursorCatPet';
 import { emitCatPet } from './services/catPetBus';
 import { loadWordsWithCleanup } from './services/vocabStorage';
+import { loadPomodoroHistory } from './services/pomodoroService';
 
 import './styles/app.css';
 
@@ -69,6 +70,24 @@ export default function App() {
 
   const handleToggleCatPet = useCallback(() => {
     setCatPetEnabled((prev) => !prev);
+  }, []);
+
+  // Pomodoro focus stats & external popover open signal (consumed by Tasks 5 & 8)
+  const [pomodoroOpenSignal, setPomodoroOpenSignal] = useState(0);
+  const [todayPomodoroStats, setTodayPomodoroStats] = useState(() => {
+    const history = loadPomodoroHistory();
+    return history[formatDateKey(new Date())] || { minutes: 0, sessions: 0, lastTarget: '' };
+  });
+
+  const handlePomodoroComplete = useCallback(({ todayStats }) => {
+    if (todayStats) {
+      setTodayPomodoroStats(todayStats);
+      return;
+    }
+    const history = loadPomodoroHistory();
+    setTodayPomodoroStats(
+      history[formatDateKey(new Date())] || { minutes: 0, sessions: 0, lastTarget: '' }
+    );
   }, []);
 
   // Calendar current view date (defaults to current month and year - SHARED across both tabs)
@@ -655,6 +674,10 @@ export default function App() {
           vocabCount={vocabCount}
           tasks={taskData.tasks}
           onSelectTask={(task) => setSelectedTask(task)}
+          pomodoroTodayStats={todayPomodoroStats}
+          pomodoroOpenSignal={pomodoroOpenSignal}
+          onPomodoroComplete={handlePomodoroComplete}
+          onShowToast={addToast}
         />
 
         {/* ================= PART 1: DIARY CALENDAR ================= */}

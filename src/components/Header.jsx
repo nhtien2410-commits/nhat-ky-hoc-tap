@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import NavigationTabs from './NavigationTabs';
 import NotificationBell from './NotificationBell';
+import PomodoroWidget from './PomodoroWidget';
 
 const BRAND_META = {
   diary: {
@@ -50,6 +51,10 @@ function Header({
   vocabCount = 0,
   tasks = [],
   onSelectTask,
+  pomodoroTodayStats,
+  pomodoroOpenSignal = 0,
+  onPomodoroComplete,
+  onShowToast,
 }) {
   const fileInputRef = useRef(null);
   const brand = BRAND_META[activeTab] || BRAND_META.diary;
@@ -169,6 +174,14 @@ function Header({
             </button>
           </>
         )}
+
+        <PomodoroWidget
+          tasks={tasks}
+          todayStats={pomodoroTodayStats}
+          openSignal={pomodoroOpenSignal}
+          onSessionComplete={onPomodoroComplete}
+          onShowToast={onShowToast}
+        />
 
         {onToggleCatPet && (
           <button

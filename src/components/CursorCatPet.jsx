@@ -10,7 +10,8 @@ export default function CursorCatPet({ enabled = true }) {
   const [isTouch, setIsTouch] = useState(false);
   const [facingLeft, setFacingLeft] = useState(false);
   const [isMoving, setIsMoving] = useState(false);
-  const [mood, setMood] = useState('idle'); // 'idle' | 'happy' | 'encourage' | 'wave'
+  const [mood, setMood] = useState('idle'); // 'idle' | 'happy' | 'encourage' | 'wave' | 'focus'
+  const [isFocusing, setIsFocusing] = useState(false);
   const [speech, setSpeech] = useState(null);
   const [bubbleFlipLeft, setBubbleFlipLeft] = useState(true);
   const [bubbleBelow, setBubbleBelow] = useState(false);
@@ -30,6 +31,9 @@ export default function CursorCatPet({ enabled = true }) {
     if (!enabled) return undefined;
 
     const unsub = subscribeCatPet((event) => {
+      if (typeof event.focusActive === 'boolean') {
+        setIsFocusing(event.focusActive);
+      }
       setSpeech(event.message);
       setMood(event.mood || 'happy');
 
@@ -52,6 +56,7 @@ export default function CursorCatPet({ enabled = true }) {
 
     return () => {
       unsub();
+      setIsFocusing(false);
       window.clearTimeout(greetTimer);
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
@@ -152,6 +157,7 @@ export default function CursorCatPet({ enabled = true }) {
 
   const isHappy = mood === 'happy';
   const isEncourage = mood === 'encourage';
+  const isFocusMood = mood === 'focus';
 
   return (
     <div
@@ -166,7 +172,7 @@ export default function CursorCatPet({ enabled = true }) {
           aria-live="polite"
           className={`cat-pet-bubble ${bubbleFlipLeft || isTouch ? 'align-right' : 'align-left'} ${
             bubbleBelow && !isTouch ? 'place-below' : 'place-above'
-          } ${isHappy ? 'mood-happy' : isEncourage ? 'mood-encourage' : ''}`}
+          } ${isHappy ? 'mood-happy' : isEncourage ? 'mood-encourage' : isFocusMood ? 'mood-focus' : ''}`}
         >
           <span>{speech}</span>
         </div>
@@ -183,7 +189,9 @@ export default function CursorCatPet({ enabled = true }) {
 
       {/* 3D Clay-Shaded Cute Kitty SVG */}
       <div
-        className={`cat-pet-body-wrap ${isMoving ? 'is-walking' : 'is-idle'} mood-${mood}`}
+        className={`cat-pet-body-wrap ${isMoving ? 'is-walking' : 'is-idle'} ${
+          isFocusing ? 'is-focusing' : ''
+        } mood-${mood}`}
       >
         <div className={`cat-pet-flip ${facingLeft ? 'facing-left' : ''}`}>
           <svg
@@ -280,6 +288,19 @@ export default function CursorCatPet({ enabled = true }) {
                   <ellipse cx="55" cy="34.5" rx="4.2" ry="4.6" fill="#0f172a" />
                   <circle cx="56.5" cy="33" r="1.5" fill="#ffffff" />
                   <circle cx="53.6" cy="36.2" r="0.8" fill="#5eead4" />
+                </g>
+              )}
+
+              {/* Cute Round Study Glasses while Pomodoro focus session is active */}
+              {isFocusing && (
+                <g className="cat-study-glasses" aria-hidden="true">
+                  <circle cx="37" cy="34.5" r="7.2" fill="rgba(45, 212, 191, 0.16)" stroke="#0f766e" strokeWidth="2.1" />
+                  <circle cx="55" cy="34.5" r="7.2" fill="rgba(45, 212, 191, 0.16)" stroke="#0f766e" strokeWidth="2.1" />
+                  <path d="M 44.2 34.5 Q 46 32.8 47.8 34.5" fill="none" stroke="#0f766e" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="25" y1="32.5" x2="29.8" y2="33.8" stroke="#0f766e" strokeWidth="1.9" strokeLinecap="round" />
+                  <line x1="67" y1="32.5" x2="62.2" y2="33.8" stroke="#0f766e" strokeWidth="1.9" strokeLinecap="round" />
+                  <path d="M 33.2 31.2 L 35.6 29.5" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.85" />
+                  <path d="M 51.2 31.2 L 53.6 29.5" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.85" />
                 </g>
               )}
 

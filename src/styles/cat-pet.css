@@ -75,10 +75,22 @@
   animation: catWaveHop 0.6s ease-in-out 2;
 }
 
+.cat-pet-body-wrap.is-focusing.is-idle {
+  animation: catFocusBreathe 3.8s ease-in-out infinite;
+}
+
+.cat-pet-body-wrap.mood-focus {
+  animation: catFocusNod 0.55s ease-in-out 1;
+}
+
 /* Tail gentle wag */
 .cat-tail {
   transform-origin: 24px 61px;
   animation: catTailWag 2.1s ease-in-out infinite;
+}
+
+.cat-pet-body-wrap.is-focusing .cat-tail {
+  animation-duration: 3.4s;
 }
 
 .cat-pet-body-wrap.mood-happy .cat-tail,
@@ -130,6 +142,13 @@
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.28);
   box-shadow: 0 4px 0 #9a3412, 0 12px 22px -4px rgba(234, 88, 12, 0.42);
+}
+
+.cat-pet-bubble.mood-focus {
+  background: linear-gradient(135deg, #0f766e 0%, #4f46e5 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 0 #312e81, 0 12px 24px -4px rgba(79, 70, 229, 0.4);
 }
 
 .cat-pet-bubble.place-above {
@@ -230,6 +249,16 @@
 @keyframes catWaveHop {
   0%, 100% { transform: translateY(0); }
   40% { transform: translateY(-9px) rotate(5deg); }
+}
+
+@keyframes catFocusBreathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-1.2px) scaleY(1.012); }
+}
+
+@keyframes catFocusNod {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  45% { transform: translateY(-3px) rotate(2deg); }
 }
 
 @keyframes catTailWag {
