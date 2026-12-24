@@ -39,6 +39,11 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
   const [backupOpen, setBackupOpen] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState('local');
+  const [mascotSignal, setMascotSignal] = useState({ type: null, message: '', seq: 0 });
+
+  const triggerMascot = useCallback((type, message) => {
+    setMascotSignal((prev) => ({ type, message, seq: prev.seq + 1 }));
+  }, []);
 
   const [cleanupNotice, setCleanupNotice] = useState(() => {
     const msgs = [];
@@ -243,9 +248,10 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         if (findDuplicateWord(prev, input.word, input.partOfSpeech)) return prev;
         return [newWord, ...prev];
       });
+      triggerMascot('celebrate', `Tuyệt vời! Đã lưu "${input.word}"!`);
       return true;
     },
-    []
+    [triggerMascot]
   );
 
   const handleUpdateWord = useCallback((id, input) => {
@@ -275,20 +281,28 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
     setWords((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const handleRecordQuizResult = useCallback((wordId, isCorrect) => {
-    setWords((prev) =>
-      prev.map((item) =>
-        item.id === wordId
-          ? {
-              ...item,
-              correctCount: (item.correctCount || 0) + (isCorrect ? 1 : 0),
-              wrongCount: (item.wrongCount || 0) + (isCorrect ? 0 : 1),
-              updatedAt: Date.now(),
-            }
-          : item
-      )
-    );
-  }, []);
+  const handleRecordQuizResult = useCallback(
+    (wordId, isCorrect) => {
+      setWords((prev) =>
+        prev.map((item) =>
+          item.id === wordId
+            ? {
+                ...item,
+                correctCount: (item.correctCount || 0) + (isCorrect ? 1 : 0),
+                wrongCount: (item.wrongCount || 0) + (isCorrect ? 0 : 1),
+                updatedAt: Date.now(),
+              }
+            : item
+        )
+      );
+      if (isCorrect) {
+        triggerMascot('celebrate', 'Chuẩn xác! Quá đỉnh luôn!');
+      } else {
+        triggerMascot('encourage', 'Không sao đâu, nhớ kỹ từ này nhé!');
+      }
+    },
+    [triggerMascot]
+  );
 
   const handleCreateNote = useCallback(() => {
     const now = Date.now();
@@ -378,7 +392,7 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         </div>
       )}
 
-      {/* Interactive Three.js 3D TOEIC Stage + Stats + Sub-tabs */}
+      {/* Interactive Three.js 3D Mascot & TOEIC Stage + Stats + Sub-tabs */}
       <Vocab3DStage
         theme={theme}
         activeSubTab={activeSubTab}
@@ -389,6 +403,7 @@ export default function VocabSection({ theme, currentUser, onWordCountChange }) 
         stats={stats}
         cloudSyncStatus={cloudSyncStatus}
         onOpenBackup={() => setBackupOpen(true)}
+        mascotSignal={mascotSignal}
       />
 
       {activeSubTab === 'words' && (

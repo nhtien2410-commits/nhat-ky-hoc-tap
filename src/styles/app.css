@@ -40,21 +40,31 @@
 }
 
 .brand-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 4px 0 #047857, 0 10px 22px -6px rgba(16, 185, 129, 0.5);
   flex-shrink: 0;
+  transition: transform 200ms var(--ease-spring), box-shadow 200ms ease;
+}
+
+.brand-icon:hover {
+  transform: translateY(-2px) rotate(-4deg);
 }
 
 .brand-icon.is-vocab {
-  background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
-  box-shadow: 0 4px 14px rgba(20, 184, 166, 0.38);
+  background: linear-gradient(135deg, #14b8a6 0%, #7c3aed 100%);
+  box-shadow: 0 4px 0 #5b21b6, 0 10px 24px -6px rgba(124, 58, 237, 0.48);
+}
+
+.brand-icon.is-tasks {
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  box-shadow: 0 4px 0 #4338ca, 0 10px 24px -6px rgba(59, 130, 246, 0.45);
 }
 
 .brand-title {
@@ -78,41 +88,52 @@
   flex-wrap: wrap;
 }
 
+/* Duolingo-style Tactile 3D Push Buttons across Diary, Vocab & Tasks */
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.55rem 0.95rem;
-  border-radius: var(--radius-md);
+  padding: 0.55rem 1rem;
+  border-radius: 13px;
   font-size: 0.875rem;
-  font-weight: 600;
-  transition: all var(--transition-fast);
-  border: 1px solid var(--border-main);
+  font-weight: 700;
+  transition: transform 140ms var(--ease-spring), box-shadow 140ms ease,
+    border-color 150ms ease, background-color 150ms ease;
+  border: 1.5px solid var(--border-main);
   background-color: var(--bg-surface);
   color: var(--text-main);
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 3px 0 var(--border-main), var(--shadow-sm);
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   background-color: var(--bg-input);
   border-color: var(--border-focus);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 var(--border-main), var(--shadow-md);
 }
 
-.btn:active {
-  transform: translateY(0);
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--border-main);
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  background: linear-gradient(135deg, #10b981 0%, #0d9488 100%);
   color: #ffffff;
-  border: none;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  border: 1.5px solid #047857;
+  box-shadow: 0 4px 0 #047857, 0 8px 18px -4px rgba(16, 185, 129, 0.45);
 }
 
-.btn-primary:hover {
-  background: linear-gradient(135deg, #059669 0%, #047857 100%);
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #059669 0%, #0f766e 100%);
+  border-color: #065f46;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #047857, 0 12px 22px -4px rgba(16, 185, 129, 0.52);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #047857;
 }
 
 .btn-icon {
@@ -1166,17 +1187,30 @@ select.form-control {
 }
 
 .nav-tab-btn.active {
-  background: var(--bg-surface);
-  color: var(--primary);
-  box-shadow: var(--shadow-sm);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #047857, 0 6px 14px -4px rgba(16, 185, 129, 0.45);
 }
 
 .nav-tab-btn.active.is-vocab {
-  color: #0f766e;
+  background: linear-gradient(135deg, #0d9488 0%, #7c3aed 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #5b21b6, 0 6px 14px -4px rgba(124, 58, 237, 0.45);
 }
 
 [data-theme='dark'] .nav-tab-btn.active.is-vocab {
-  color: #5eead4;
+  color: #ffffff;
+}
+
+.nav-tab-btn.active.is-tasks {
+  background: linear-gradient(135deg, #3b82f6 0%, #7c3aed 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 0 #4338ca, 0 6px 14px -4px rgba(59, 130, 246, 0.45);
+}
+
+.nav-tab-btn.active .nav-tab-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
 }
 
 .nav-tab-count {
@@ -3307,6 +3341,19 @@ select.form-control {
     align-items: center;
     justify-content: center;
   }
+}
+
+/* Energetic 3D Card Depth Polish for Diary & Tasks Stat Cards */
+.stat-card.tilt-3d,
+.task-stat-card.tilt-3d {
+  border-width: 1.5px;
+  box-shadow: 0 4px 0 var(--border-main), var(--shadow-md);
+}
+
+.stat-card.tilt-3d:hover,
+.task-stat-card.tilt-3d:hover {
+  border-color: var(--border-focus);
+  box-shadow: 0 6px 0 var(--border-main), 0 14px 26px -10px rgba(16, 185, 129, 0.32);
 }
 
 /* Reduced Motion Support */

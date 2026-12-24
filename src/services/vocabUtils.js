@@ -25,6 +25,19 @@ export function findDuplicateWord(words, word, partOfSpeech, excludeId) {
 }
 
 /**
+ * Finds ALL existing saved words matching the same trimmed, case-insensitive
+ * English spelling across ANY part of speech so the user immediately sees
+ * saved meaning(s) without needing to switch the part-of-speech dropdown first.
+ */
+export function findWordsBySpelling(words, word, excludeId) {
+  const normalizedTarget = normalizeText(word);
+  if (!normalizedTarget) return [];
+  return words.filter(
+    (item) => item.id !== excludeId && normalizeText(item.word) === normalizedTarget
+  );
+}
+
+/**
  * Merges duplicate words sharing the same (trimmed, case-insensitive word + partOfSpeech).
  * Keeps the earliest entry (lowest createdAt), sums correctCount/wrongCount, and fills
  * missing example or unassigned TOEIC part from later duplicates if available.

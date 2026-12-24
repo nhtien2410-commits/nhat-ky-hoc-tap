@@ -7,9 +7,11 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { create3DTiltHandlers } from '../../hooks/use3DTilt';
 import {
   ASSIGNABLE_TOEIC_PARTS,
   PART_OF_SPEECH_LIST,
@@ -18,7 +20,11 @@ import {
   VALID_ASSIGNABLE_TOEIC_PARTS,
 } from '../../services/vocabConstants';
 import { loadVocabFormPrefs, saveVocabFormPrefs } from '../../services/vocabStorage';
-import { filterWords, findDuplicateWord } from '../../services/vocabUtils';
+import {
+  filterWords,
+  findDuplicateWord,
+  findWordsBySpelling,
+} from '../../services/vocabUtils';
 import VocabConfirmDialog from './VocabConfirmDialog';
 
 export default function VocabWordsView({
@@ -72,10 +78,24 @@ export default function VocabWordsView({
     return () => window.clearTimeout(timer);
   }, [feedbackBanner]);
 
+  const tileTiltHandlers = useMemo(() => create3DTiltHandlers(8), []);
+  const cardTiltHandlers = useMemo(() => create3DTiltHandlers(5), []);
+
   const duplicateMatch = useMemo(
     () => findDuplicateWord(words, word, partOfSpeech, editingId || undefined),
     [words, word, partOfSpeech, editingId]
   );
+
+  // Instant lookup: find ALL existing entries matching the typed English spelling (any POS!)
+  const sameSpellingMatches = useMemo(
+    () => findWordsBySpelling(words, word, editingId || undefined),
+    [words, word, editingId]
+  );
+
+  const otherPosMatches = useMemo(() => {
+    if (!duplicateMatch) return sameSpellingMatches;
+    return sameSpellingMatches.filter((item) => item.id !== duplicateMatch.id);
+  }, [sameSpellingMatches, duplicateMatch]);
 
   useEffect(() => {
     if (!duplicateMatch) setDuplicateBlocked(false);
@@ -280,7 +300,8 @@ export default function VocabWordsView({
                 type="button"
                 onClick={() => handleTileSelect(p.value)}
                 aria-pressed={active}
-                className={`vocab-part-tile ${active ? 'active' : ''}`}
+                className={`vocab-part-tile tilt-3d ${active ? 'active' : ''}`}
+                {...tileTiltHandlers}
               >
                 <div className="vocab-part-tile-top">
                   <span className="vocab-part-tile-name">{p.label}</span>
@@ -295,7 +316,8 @@ export default function VocabWordsView({
             type="button"
             onClick={() => handleTileSelect('all')}
             aria-pressed={activeSection === 'all'}
-            className={`vocab-part-tile ${activeSection === 'all' ? 'active' : ''}`}
+            className={`vocab-part-tile tilt-3d ${activeSection === 'all' ? 'active' : ''}`}
+            {...tileTiltHandlers}
           >
             <div className="vocab-part-tile-top">
               <span className="vocab-part-tile-name">Tất cả</span>
@@ -471,12 +493,28 @@ export default function VocabWordsView({
                 <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
                 <div>
                   <p style={{ fontWeight: 700 }}>Từ này đã có trong danh sách</p>
-                  <p style={{ fontSize: '0.78rem', opacity: 0.92, marginTop: 2 }}>
+                  <p style={{ fontSize: '0.82rem', opacity: 0.96, marginTop: 3 }}>
                     &ldquo;{duplicateMatch.word}&rdquo; (
                     {PART_OF_SPEECH_MAP[duplicateMatch.partOfSpeech]?.label} ·{' '}
                     {TOEIC_PART_MAP[duplicateMatch.part]?.label}) — Nghĩa:{' '}
-                    {duplicateMatch.meaning}
+                    <strong>{duplicateMatch.meaning}</strong>
                   </p>
+                  {duplicateMatch.example && (
+                    <p style={{ fontSize: '0.76rem', fontStyle: 'italic', opacity: 0.88, marginTop: 2 }}>
+                      Ví dụ: &ldquo;{duplicateMatch.example}&rdquo;
+                    </p>
+                  )}
+                  {otherPosMatches.length > 0 && (
+                    <p style={{ fontSize: '0.76rem', marginTop: 4, opacity: 0.9 }}>
+                      Nghĩa ở loại từ khác:{' '}
+                      {otherPosMatches
+                        .map(
+                          (m) =>
+                            `${PART_OF_SPEECH_MAP[m.partOfSpeech]?.label} (${TOEIC_PART_MAP[m.part]?.label}): ${m.meaning}`
+                        )
+                        .join(' · ')}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="vocab-alert-actions">
@@ -495,6 +533,61 @@ export default function VocabWordsView({
                   Hủy
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Instant Meaning Box when typed word exists under OTHER part(s) of speech */}
+          {!duplicateMatch && sameSpellingMatches.length > 0 && (
+            <div role="status" className="vocab-instant-lookup">
+              <div className="vocab-instant-lookup-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <Sparkles size={15} style={{ color: 'var(--v-accent-text)', flexShrink: 0 }} aria-hidden="true" />
+                  <strong style={{ color: 'var(--text-main)' }}>
+                    Từ &ldquo;{sameSpellingMatches[0].word}&rdquo; đã có trong sổ từ vựng của bạn:
+                  </strong>
+                </div>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  Bạn vẫn có thể lưu thêm dạng{' '}
+                  <strong>{PART_OF_SPEECH_MAP[partOfSpeech]?.label}</strong>
+                </span>
+              </div>
+
+              <ul className="vocab-instant-lookup-list">
+                {sameSpellingMatches.map((match) => {
+                  const mPos = PART_OF_SPEECH_MAP[match.partOfSpeech];
+                  const mPart = TOEIC_PART_MAP[match.part];
+                  return (
+                    <li key={match.id} className="vocab-instant-lookup-item">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem' }}>
+                          {mPos && (
+                            <span className={`vocab-badge ${mPos.colorClass}`}>{mPos.label}</span>
+                          )}
+                          {mPart && (
+                            <span className={`vocab-badge ${mPart.colorClass}`}>{mPart.label}</span>
+                          )}
+                          <strong style={{ fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                            {match.meaning}
+                          </strong>
+                        </div>
+                        {match.example && (
+                          <span style={{ fontSize: '0.76rem', fontStyle: 'italic', color: 'var(--text-secondary)' }}>
+                            Ví dụ: &ldquo;{match.example}&rdquo;
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => startEdit(match)}
+                        className="vocab-btn vocab-btn-sm"
+                      >
+                        Sửa từ này
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
 
@@ -624,7 +717,8 @@ export default function VocabWordsView({
                     else cardRefs.current.delete(item.id);
                   }}
                   data-highlighted={isHighlighted ? 'true' : undefined}
-                  className={`vocab-word-card ${isHighlighted ? 'highlighted' : ''}`}
+                  className={`vocab-word-card tilt-3d ${isHighlighted ? 'highlighted' : ''}`}
+                  {...cardTiltHandlers}
                 >
                   <div>
                     <div className="vocab-word-head">

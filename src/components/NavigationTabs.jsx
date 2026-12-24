@@ -43,7 +43,7 @@ export default function NavigationTabs({
 
       <button
         type="button"
-        className={`nav-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
+        className={`nav-tab-btn ${activeTab === 'tasks' ? 'active is-tasks' : ''}`}
         onClick={() => onTabChange('tasks')}
         role="tab"
         aria-selected={activeTab === 'tasks'}

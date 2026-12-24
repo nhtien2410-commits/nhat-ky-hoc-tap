@@ -28,16 +28,35 @@ export default function Vocab3DStage({
   stats,
   cloudSyncStatus,
   onOpenBackup,
+  mascotSignal,
 }) {
   const canvasRef = useRef(null);
   const sceneRef = useRef(null);
+  const speechTimerRef = useRef(null);
   const [webglOk, setWebglOk] = useState(() => isWebGLAvailable());
   const [hoveredPart, setHoveredPart] = useState(null);
+  const [speechBubble, setSpeechBubble] = useState(null);
 
   const onSelectPartRef = useRef(onSelectPart);
+  const statsRef = useRef(stats);
+
   useEffect(() => {
     onSelectPartRef.current = onSelectPart;
   }, [onSelectPart]);
+
+  useEffect(() => {
+    statsRef.current = stats;
+  }, [stats]);
+
+  const showMascotSpeech = (message) => {
+    if (!message) return;
+    setSpeechBubble(message);
+    if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = window.setTimeout(() => {
+      setSpeechBubble(null);
+      speechTimerRef.current = null;
+    }, 2600);
+  };
 
   useEffect(() => {
     if (!webglOk || !canvasRef.current) return;
@@ -52,6 +71,18 @@ export default function Vocab3DStage({
         onHoverPart: (partValue) => {
           setHoveredPart(partValue);
         },
+        onMascotClick: () => {
+          const total = statsRef.current?.totalWords || 0;
+          const quotes = [
+            total > 0
+              ? `Đỉnh quá! Bạn đang có ${total} từ vựng rồi!`
+              : 'Chào bạn! Cùng thêm từ tiếng Anh đầu tiên nhé!',
+            'Momo luôn đồng hành ôn TOEIC cùng bạn!',
+            'Nhấn vào từng tinh thể 3D để đổi Part siêu nhanh!',
+          ];
+          const pick = quotes[Math.floor(Math.random() * quotes.length)];
+          showMascotSpeech(pick);
+        },
       });
     } catch (err) {
       console.warn('VocabHeroScene fallback:', err);
@@ -59,6 +90,7 @@ export default function Vocab3DStage({
     }
 
     return () => {
+      if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
       if (sceneRef.current) {
         sceneRef.current.destroy();
         sceneRef.current = null;
@@ -67,9 +99,7 @@ export default function Vocab3DStage({
   }, [webglOk]);
 
   useEffect(() => {
-    if (sceneRef.current) {
-      sceneRef.current.setTheme(theme);
-    }
+    if (sceneRef.current) sceneRef.current.setTheme(theme);
   }, [theme]);
 
   useEffect(() => {
@@ -77,6 +107,16 @@ export default function Vocab3DStage({
       sceneRef.current.updateData({ activePart, partCounts });
     }
   }, [activePart, partCounts]);
+
+  useEffect(() => {
+    if (!mascotSignal || !mascotSignal.seq) return;
+    if (sceneRef.current) {
+      sceneRef.current.triggerReaction(mascotSignal.type || 'celebrate');
+    }
+    if (mascotSignal.message) {
+      showMascotSpeech(mascotSignal.message);
+    }
+  }, [mascotSignal]);
 
   const focusedPartKey = hoveredPart || (activePart !== 'all' ? activePart : null);
   const focusedMeta = focusedPartKey ? TOEIC_PART_MAP[focusedPartKey] : null;
@@ -88,14 +128,14 @@ export default function Vocab3DStage({
       <div className="vocab-hero-left">
         <div className="vocab-hero-top">
           <div className="vocab-hero-heading">
-            <h2 className="vocab-hero-title">Không gian học từ vựng TOEIC</h2>
+            <h2 className="vocab-hero-title">Không gian học từ vựng 3D</h2>
           </div>
 
           <span
             className={`vocab-sync-pill ${cloudSyncStatus === 'synced' ? 'synced' : ''}`}
             title={
               cloudSyncStatus === 'synced'
-                ? 'Từ vựng và ghi chú tự động đồng bộ với tài khoản Google của bạn'
+                ? 'Từ vựng và ghi chú tự động đồng bộ riêng tư với tài khoản Google của bạn'
                 : 'Dữ liệu đang lưu an toàn trên trình duyệt; đăng nhập Google để đồng bộ nhiều thiết bị'
             }
           >
@@ -175,14 +215,14 @@ export default function Vocab3DStage({
         </div>
       </div>
 
-      {/* Right: Interactive Three.js 3D TOEIC Crystal Stage */}
+      {/* Right: Interactive Three.js 3D Mascot & TOEIC Crystal Stage */}
       <div className="vocab-3d-shell">
         {webglOk ? (
           <>
             <canvas
               ref={canvasRef}
               className="vocab-3d-canvas"
-              aria-label="Mô hình 3D 7 phần TOEIC tương tác"
+              aria-label="Linh vật 3D Momo và 7 tinh thể TOEIC tương tác"
             />
             <div className="vocab-3d-overlay-top">
               <span className="vocab-3d-pill">
@@ -193,8 +233,15 @@ export default function Vocab3DStage({
               </span>
               <span className="vocab-3d-pill">{focusedCount} từ</span>
             </div>
+
+            {speechBubble && (
+              <div className="vocab-mascot-speech" role="status">
+                {speechBubble}
+              </div>
+            )}
+
             <div className="vocab-3d-hint">
-              Nhấn trực tiếp tinh thể 3D để chọn nhanh Part 1 – Part 7
+              Nhấn Momo 3D hoặc tinh thể để tương tác nhanh Part 1 – Part 7
             </div>
           </>
         ) : (

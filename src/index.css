@@ -23,20 +23,22 @@
   --radius-full: 9999px;
 }
 
-/* Light Theme (Default) */
+/* Light Theme (Default) — Youthful Energetic 3D Modern */
 [data-theme='light'], :root:not([data-theme='dark']) {
-  --bg-app: #f8fafc;
-  --bg-gradient: radial-gradient(at 0% 0%, #f0fdf4 0px, transparent 50%),
-                      radial-gradient(at 100% 0%, #eff6ff 0px, transparent 50%),
-                      radial-gradient(at 50% 100%, #faf5ff 0px, transparent 50%);
+  --bg-app: #f4f8fb;
+  --bg-gradient:
+    radial-gradient(at 4% 4%, rgba(20, 184, 166, 0.2) 0px, transparent 48%),
+    radial-gradient(at 96% 8%, rgba(139, 92, 246, 0.16) 0px, transparent 46%),
+    radial-gradient(at 85% 92%, rgba(56, 189, 248, 0.16) 0px, transparent 48%),
+    radial-gradient(at 15% 90%, rgba(251, 191, 36, 0.14) 0px, transparent 44%);
   --bg-surface: #ffffff;
   --bg-surface-elevated: #ffffff;
-  --bg-surface-translucent: rgba(255, 255, 255, 0.78);
-  --bg-input: #f1f5f9;
-  
-  --border-main: #e2e8f0;
-  --border-light: #edf2f7;
-  --border-focus: #10b981;
+  --bg-surface-translucent: rgba(255, 255, 255, 0.84);
+  --bg-input: #eef4f8;
+
+  --border-main: #dbe5f0;
+  --border-light: #e8eff7;
+  --border-focus: #0d9488;
 
   --text-main: #0f172a;
   --text-secondary: #475569;
@@ -76,20 +78,22 @@
   --emerald: #10b981;
 }
 
-/* Dark Theme */
+/* Dark Theme — Energetic Cosmic Memrise + Duolingo 3D */
 [data-theme='dark'] {
-  --bg-app: #090d16;
-  --bg-gradient: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.12) 0px, transparent 50%),
-                      radial-gradient(at 100% 0%, rgba(59, 130, 246, 0.10) 0px, transparent 50%),
-                      radial-gradient(at 50% 100%, rgba(139, 92, 246, 0.08) 0px, transparent 50%);
-  --bg-surface: #111827;
-  --bg-surface-elevated: #1e293b;
-  --bg-surface-translucent: rgba(17, 24, 39, 0.85);
-  --bg-input: #1e293b;
+  --bg-app: #070b15;
+  --bg-gradient:
+    radial-gradient(at 6% 4%, rgba(20, 184, 166, 0.22) 0px, transparent 46%),
+    radial-gradient(at 94% 10%, rgba(139, 92, 246, 0.2) 0px, transparent 46%),
+    radial-gradient(at 80% 92%, rgba(14, 165, 233, 0.16) 0px, transparent 48%),
+    radial-gradient(at 16% 88%, rgba(245, 158, 11, 0.1) 0px, transparent 44%);
+  --bg-surface: #101828;
+  --bg-surface-elevated: #192438;
+  --bg-surface-translucent: rgba(15, 23, 42, 0.84);
+  --bg-input: #172338;
 
-  --border-main: #1f2937;
-  --border-light: #283548;
-  --border-focus: #34d399;
+  --border-main: #22314a;
+  --border-light: #2a3b58;
+  --border-focus: #2dd4bf;
 
   --text-main: #f8fafc;
   --text-secondary: #cbd5e1;
@@ -204,6 +208,53 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 .pressable:active {
   transform: scale(0.97);
+}
+
+/* Interactive 3D Mouse-Tracking Tilt + Specular Glare (Shared across all 3 tabs) */
+.tilt-3d {
+  position: relative;
+  transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) translateZ(0);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 220ms ease,
+    background-color 180ms ease;
+  will-change: transform;
+}
+
+.tilt-3d::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(255, 255, 255, 0.26),
+    transparent 62%
+  );
+  transition: opacity 220ms ease;
+}
+
+[data-theme='dark'] .tilt-3d::after {
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(94, 234, 212, 0.16),
+    transparent 62%
+  );
+}
+
+.tilt-3d:hover::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt-3d {
+    transform: none !important;
+  }
+  .tilt-3d::after {
+    display: none;
+  }
 }
 
 /* Micro-animations */

@@ -11,6 +11,7 @@ import {
 import { TASK_STATUS } from '../services/taskService';
 import { celebrationManager } from '../three/CelebrationEffects';
 import { useCountUp } from '../hooks/useCountUp';
+import { create3DTiltHandlers } from '../hooks/use3DTilt';
 
 export default function TaskStatsAndFilters({
   tasks = [],
@@ -25,6 +26,7 @@ export default function TaskStatsAndFilters({
   onToggleTodayDrawer
 }) {
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const tiltHandlers = useMemo(() => create3DTiltHandlers(6), []);
 
   // Today's tasks
   const todayTasks = useMemo(() => {
@@ -98,7 +100,7 @@ export default function TaskStatsAndFilters({
       {/* 1. Stats Cards with soft colored icon tiles (Section 4) */}
       <div className="task-stats-bar">
         {/* Card 1: Total Tasks (Blue Tile) */}
-        <div className="task-stat-card glass-panel">
+        <div className="task-stat-card glass-panel tilt-3d" {...tiltHandlers}>
           <div className="task-stat-header">
             <span className="task-stat-title">Tổng nhiệm vụ</span>
             <div className="stat-icon-tile tile-blue" aria-hidden="true">
@@ -110,7 +112,7 @@ export default function TaskStatsAndFilters({
         </div>
 
         {/* Card 2: Completed (Emerald Tile) */}
-        <div className="task-stat-card glass-panel">
+        <div className="task-stat-card glass-panel tilt-3d" {...tiltHandlers}>
           <div className="task-stat-header">
             <span className="task-stat-title">Đã hoàn thành</span>
             <div className="stat-icon-tile tile-emerald" aria-hidden="true">
@@ -125,7 +127,8 @@ export default function TaskStatsAndFilters({
 
         {/* Card 3: Overdue (Red Tile) - Clickable to filter & scroll */}
         <div 
-          className={`task-stat-card glass-panel pressable stat-card-overdue ${statusFilter === 'overdue' ? 'active-filter' : ''}`}
+          className={`task-stat-card glass-panel pressable tilt-3d stat-card-overdue ${statusFilter === 'overdue' ? 'active-filter' : ''}`}
+          {...tiltHandlers}
           onClick={handleOverdueCardClick}
           role="button"
           tabIndex={0}
@@ -152,7 +155,7 @@ export default function TaskStatsAndFilters({
         </div>
 
         {/* Card 4: Completion Rate (Violet Tile) */}
-        <div className="task-stat-card glass-panel">
+        <div className="task-stat-card glass-panel tilt-3d" {...tiltHandlers}>
           <div className="task-stat-header">
             <span className="task-stat-title">Tỷ lệ hoàn thành</span>
             <div className="stat-icon-tile tile-violet" aria-hidden="true">

@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Award, CheckCheck, Flame, TrendingUp } from 'lucide-react';
 import { useCountUp } from '../hooks/useCountUp';
+import { create3DTiltHandlers } from '../hooks/use3DTilt';
 
 function StatsOverview({ stats, daysInMonthCount }) {
+  const tiltHandlers = useMemo(() => create3DTiltHandlers(6), []);
   const { fullyCompletedDays, totalItemsChecked, currentStreak } = stats;
 
   const totalPossibleChecks = (daysInMonthCount || 30) * 3;
@@ -19,7 +21,7 @@ function StatsOverview({ stats, daysInMonthCount }) {
   return (
     <div className="stats-grid">
       {/* 1. Fully completed days (All 3 items) */}
-      <div className="stat-card glass-panel pressable">
+      <div className="stat-card glass-panel pressable tilt-3d" {...tiltHandlers}>
         <div className="stat-icon-wrapper stat-icon-emerald">
           <Award size={24} strokeWidth={2.5} />
         </div>
@@ -30,7 +32,7 @@ function StatsOverview({ stats, daysInMonthCount }) {
       </div>
 
       {/* 2. Total items checked */}
-      <div className="stat-card glass-panel pressable">
+      <div className="stat-card glass-panel pressable tilt-3d" {...tiltHandlers}>
         <div className="stat-icon-wrapper stat-icon-blue">
           <CheckCheck size={24} strokeWidth={2.5} />
         </div>
@@ -41,7 +43,7 @@ function StatsOverview({ stats, daysInMonthCount }) {
       </div>
 
       {/* 3. Current streak with glowing flame */}
-      <div className="stat-card glass-panel pressable">
+      <div className="stat-card glass-panel pressable tilt-3d" {...tiltHandlers}>
         <div className={`stat-icon-wrapper stat-icon-amber ${currentStreak > 0 ? 'flame-pulsing' : ''}`}>
           <Flame size={24} strokeWidth={2.5} />
         </div>
@@ -54,7 +56,7 @@ function StatsOverview({ stats, daysInMonthCount }) {
       </div>
 
       {/* 4. Monthly completion rate with progress indicator */}
-      <div className="stat-card glass-panel pressable">
+      <div className="stat-card glass-panel pressable tilt-3d" {...tiltHandlers}>
         <div className="stat-icon-wrapper stat-icon-purple">
           <TrendingUp size={24} strokeWidth={2.5} />
         </div>

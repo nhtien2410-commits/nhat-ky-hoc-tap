@@ -4,6 +4,7 @@ import {
   deduplicateWords,
   filterWords,
   findDuplicateWord,
+  findWordsBySpelling,
   normalizeText,
 } from './vocabUtils.js';
 import {
@@ -80,6 +81,20 @@ describe('integrated vocab utilities, quiz engine & cloud sync', () => {
     );
     assert.equal(findDuplicateWord(words, '  PODIUM ', 'noun')?.id, '1');
     assert.equal(findDuplicateWord(words, 'podium', 'verb'), undefined);
+
+    // Cross-POS spelling lookup returns existing entries regardless of selected POS
+    const withMultiPos = [
+      ...words,
+      makeWord('4', 'Negotiate', 'noun', 'cuộc đàm phán', { part: 'part6' }),
+    ];
+    assert.deepEqual(
+      findWordsBySpelling(withMultiPos, '  negotiate ').map((w) => w.id),
+      ['2', '4']
+    );
+    assert.deepEqual(
+      findWordsBySpelling(withMultiPos, 'negotiate', '2').map((w) => w.id),
+      ['4']
+    );
   });
 
   it('keeps quiz distractors inside selected Parts and falls back when <4 candidates', () => {

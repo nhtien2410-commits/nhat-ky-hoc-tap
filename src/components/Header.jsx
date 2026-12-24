@@ -29,7 +29,7 @@ const BRAND_META = {
     title: 'Giao Việc & Theo Dõi Nhóm',
     subtitle: 'Giao bài tập, cùng học và phê duyệt nhiệm vụ bạn bè',
     icon: Users,
-    iconClass: '',
+    iconClass: 'is-tasks',
   },
 };
 
