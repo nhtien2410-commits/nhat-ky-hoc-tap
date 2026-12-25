@@ -1,0 +1,772 @@
+/* ==========================================================================
+   LEFT 3D ICON RAIL — MODERN FROSTED GLASS DOCK (DESKTOP LEFT / MOBILE DOCK)
+   Inspired by colorful slim EdTech icon rails with glowing active squircles,
+   3D cyan-to-violet Pomodoro hero pill, orange notification dots, and Lv. avatar
+   ========================================================================== */
+
+:root {
+  --rail-width: 78px;
+  --rail-expanded-width: 226px;
+  --rail-bg: rgba(255, 255, 255, 0.88);
+  --rail-border: rgba(15, 23, 42, 0.08);
+  --rail-divider: rgba(15, 23, 42, 0.08);
+  --rail-hover: rgba(15, 23, 42, 0.055);
+  --rail-active-bg: rgba(14, 165, 233, 0.13);
+  --rail-active-border: rgba(14, 165, 233, 0.44);
+  --rail-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 18px -10px rgba(14, 165, 233, 0.45);
+  --rail-tooltip-bg: #0f172a;
+  --rail-tooltip-fg: #f8fafc;
+}
+
+[data-theme='dark'] {
+  --rail-bg: rgba(16, 20, 38, 0.92);
+  --rail-border: rgba(148, 163, 184, 0.14);
+  --rail-divider: rgba(148, 163, 184, 0.12);
+  --rail-hover: rgba(255, 255, 255, 0.065);
+  --rail-active-bg: rgba(34, 49, 82, 0.92);
+  --rail-active-border: rgba(56, 189, 248, 0.4);
+  --rail-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 22px -10px rgba(56, 189, 248, 0.55);
+  --rail-tooltip-bg: #1e293b;
+  --rail-tooltip-fg: #f8fafc;
+}
+
+/* Desktop Fixed Slim Left Rail */
+.left-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--rail-width);
+  z-index: 620;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.75rem 0.6rem 0.85rem;
+  background: var(--rail-bg);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-right: 1px solid var(--rail-border);
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.06),
+    10px 0 32px -16px rgba(15, 23, 42, 0.25);
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: visible;
+}
+
+[data-theme='dark'] .left-rail {
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.05),
+    14px 0 38px -14px rgba(0, 0, 0, 0.65);
+}
+
+.left-rail.is-expanded {
+  width: var(--rail-expanded-width);
+  padding: 0.75rem 0.75rem 0.85rem;
+}
+
+/* Main Workspace Shift on Desktop (centers .app-container cleanly inside remaining viewport!) */
+.app-shell-with-rail {
+  padding-left: var(--rail-width);
+  transition: padding-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  min-height: 100vh;
+}
+
+.app-shell-with-rail.is-rail-expanded {
+  padding-left: var(--rail-expanded-width);
+}
+
+/* Slim Contextual Top Title Strip (replaces bulky 120px header on desktop) */
+.workspace-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.25rem 0.15rem 0.1rem;
+}
+
+.workspace-context-title {
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--text-main);
+}
+
+.workspace-context-sub {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+.workspace-context-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.workspace-quick-search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: 38px;
+  padding: 0 0.85rem;
+  border-radius: 12px;
+  background: var(--bg-surface-translucent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-main);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), var(--shadow-sm);
+  transition: border-color 160ms ease, color 160ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: manipulation;
+}
+
+[data-theme='dark'] .workspace-quick-search-pill {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--shadow-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-quick-search-pill:hover {
+    border-color: var(--border-focus);
+    color: var(--text-main);
+    transform: translateY(-1px);
+  }
+}
+
+.workspace-quick-search-pill kbd {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.12rem 0.4rem;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-main);
+  color: var(--text-secondary);
+}
+
+/* Rail Internal Groups */
+.rail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.rail-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 0.35rem;
+  min-height: 36px;
+}
+
+.left-rail.is-expanded .rail-brand-row {
+  justify-content: space-between;
+  padding: 0 0.35rem 0.45rem;
+}
+
+.rail-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rail-brand-name {
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+
+.rail-brand-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.rail-expand-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-input);
+  border: 1px solid var(--rail-border);
+  color: var(--text-secondary);
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: manipulation;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-expand-btn:hover {
+    background: var(--rail-hover);
+    color: var(--text-main);
+  }
+}
+
+.rail-expand-chevron {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rail-expand-chevron.is-rotated {
+  transform: rotate(180deg);
+}
+
+.rail-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.rail-tools-group {
+  padding: 0.65rem 0;
+  margin: 0.3rem 0;
+  border-top: 1px solid var(--rail-divider);
+  border-bottom: 1px solid var(--rail-divider);
+  gap: 0.3rem;
+}
+
+.rail-diary-io {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.rail-profile-group {
+  padding-top: 0.2rem;
+}
+
+/* Rail Icon Buttons (Squircle style matching user's reference!) */
+.rail-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 48px;
+  margin: 0 auto;
+  border-radius: 16px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  transition: background-color 150ms ease, border-color 150ms ease,
+    box-shadow 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: manipulation;
+}
+
+.rail-tool-btn {
+  height: 42px;
+  border-radius: 14px;
+}
+
+.rail-avatar-btn {
+  height: 56px;
+}
+
+.left-rail.is-expanded .rail-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 0.7rem;
+  gap: 0.72rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-btn:hover {
+    background: var(--rail-hover);
+    transform: translateY(-1px);
+  }
+}
+
+.rail-btn:active {
+  transform: scale(0.95);
+}
+
+.rail-btn.is-active {
+  background: var(--rail-active-bg);
+  border-color: var(--rail-active-border);
+  box-shadow: var(--rail-active-shadow);
+}
+
+.rail-btn.is-cat-on {
+  background: rgba(251, 146, 60, 0.1);
+  border-color: rgba(251, 146, 60, 0.28);
+}
+
+.rail-icon-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+/* Vibrant Glowing Orange Notification Dot (Matching Reference Screenshot) */
+.rail-notif-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fb923c 0%, #f97316 55%, #ef4444 100%);
+  box-shadow: 0 0 0 2px var(--rail-bg), 0 0 10px rgba(249, 115, 22, 0.75);
+}
+
+/* Hero 3D Cyan-to-Violet Pomodoro Button (Matching the iconic 3D crown pill!) */
+.pomodoro-widget.is-rail-hero {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.rail-hero-3d {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 46px;
+  border-radius: 16px;
+  padding: 0 0.5rem;
+  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 48%, #8b5cf6 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 4px 0 #581c87,
+    0 10px 22px -6px rgba(139, 92, 246, 0.65);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+  touch-action: manipulation;
+}
+
+.rail-hero-3d.is-expanded {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 0.8rem;
+}
+
+.rail-hero-3d.is-break {
+  background: linear-gradient(135deg, #047857 0%, #0284c7 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 4px 0 #064e3b,
+    0 10px 20px -6px rgba(4, 120, 87, 0.6);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-hero-3d:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.52),
+      0 6px 0 #581c87,
+      0 14px 26px -6px rgba(139, 92, 246, 0.78);
+  }
+  .rail-hero-3d.is-break:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 6px 0 #064e3b,
+      0 14px 24px -6px rgba(4, 120, 87, 0.7);
+  }
+}
+
+.rail-hero-3d:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #581c87;
+}
+
+.rail-hero-3d-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.rail-hero-countdown {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.rail-hero-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Expanded Labels */
+.rail-item-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.rail-item-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.rail-item-sub {
+  font-size: 0.69rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.rail-sync-ok {
+  color: #10b981;
+  font-weight: 600;
+}
+
+.rail-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.rail-item-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-kbd {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--rail-border);
+  color: var(--text-secondary);
+}
+
+.rail-status-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.rail-status-tag.is-on {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+/* Tooltips Popping Smoothly to the RIGHT of the Left Rail (Hover devices only) */
+.rail-tip {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  transform: translateY(-50%) translateX(-6px);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 0.42rem 0.72rem;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--rail-tooltip-bg);
+  color: var(--rail-tooltip-fg);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 26px -6px rgba(0, 0, 0, 0.42);
+  transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 900;
+}
+
+.rail-tip-accent {
+  color: #5eead4;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-btn:hover .rail-tip,
+  .rail-btn:focus-visible .rail-tip,
+  .rail-hero-3d:hover .rail-tip,
+  .rail-hero-3d:focus-visible .rail-tip {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+}
+
+/* Circular Avatar + Lv.X Badge (Bottom of Rail — Matching Screenshot!) */
+.rail-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rail-avatar-img,
+.rail-avatar-fallback,
+.rail-avatar-guest {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  object-fit: cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(45, 212, 191, 0.65);
+  box-shadow: 0 4px 12px -2px rgba(15, 118, 110, 0.45);
+}
+
+.rail-avatar-fallback {
+  background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.rail-avatar-guest {
+  background: linear-gradient(135deg, #0f766e 0%, #7c3aed 100%);
+  color: #ffffff;
+}
+
+.rail-lv-badge {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 800;
+  line-height: 1.25;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.rail-mobile-label {
+  display: none;
+}
+
+/* NotificationBell inside rail container */
+.notification-bell-container.is-rail {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   MOBILE & TABLET RESPONSIVE (<= 900px)
+   Single DOM tree: tools become compact sticky top bar; 5 nav icons become
+   sleek frosted bottom dock (>= 44px tap targets, safe-area inset aware).
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .app-shell-with-rail,
+  .app-shell-with-rail.is-rail-expanded {
+    padding-left: 0;
+    padding-top: 62px;
+    padding-bottom: 84px;
+  }
+
+  .left-rail,
+  .left-rail.is-expanded {
+    position: static;
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .rail-brand-row,
+  .rail-tip,
+  .rail-item-meta,
+  .rail-item-row,
+  .rail-item-label,
+  .rail-hero-label {
+    display: none !important;
+  }
+
+  /* Mobile Compact Top Utility Bar (Tools + Avatar) */
+  .rail-tools-group {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 68px;
+    height: 58px;
+    z-index: 640;
+    margin: 0;
+    padding: 0 0.6rem;
+    border: none;
+    border-bottom: 1px solid var(--rail-border);
+    background: var(--rail-bg);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.35rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rail-tools-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rail-diary-io {
+    flex-direction: row;
+    gap: 0.25rem;
+  }
+
+  .pomodoro-widget.is-rail-hero {
+    width: auto;
+  }
+
+  .rail-hero-3d,
+  .rail-hero-3d.is-expanded {
+    width: auto;
+    min-width: 44px;
+    height: 38px;
+    padding: 0 0.6rem;
+    border-radius: 12px;
+  }
+
+  .rail-tool-btn,
+  .left-rail.is-expanded .rail-tool-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    margin: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .notification-bell-container.is-rail {
+    width: auto;
+  }
+
+  /* Avatar pinned top-right of mobile bar */
+  .rail-profile-group {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 68px;
+    height: 58px;
+    z-index: 641;
+    padding: 0 0.5rem 0 0;
+    border-bottom: 1px solid var(--rail-border);
+    background: var(--rail-bg);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .rail-avatar-btn,
+  .left-rail.is-expanded .rail-avatar-btn {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    margin: 0;
+    justify-content: center;
+  }
+
+  .rail-avatar-img,
+  .rail-avatar-fallback,
+  .rail-avatar-guest {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* Mobile Bottom Dock (5 Main Colorful Icons) */
+  .rail-nav-group {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 650;
+    background: var(--rail-bg);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-top: 1px solid var(--rail-border);
+    box-shadow: 0 -8px 28px -10px rgba(15, 23, 42, 0.25);
+    padding: 0.35rem 0.35rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .rail-nav-list {
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    gap: 0.15rem;
+  }
+
+  .rail-nav-btn,
+  .left-rail.is-expanded .rail-nav-btn {
+    flex: 1;
+    width: auto;
+    min-width: 48px;
+    height: 54px;
+    margin: 0;
+    padding: 0.2rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    border-radius: 14px;
+  }
+
+  .rail-mobile-label {
+    display: block;
+    font-size: 0.64rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .rail-nav-btn.is-active .rail-mobile-label {
+    color: var(--border-focus);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .left-rail,
+  .app-shell-with-rail,
+  .rail-expand-chevron,
+  .rail-tip {
+    transition: none !important;
+  }
+}

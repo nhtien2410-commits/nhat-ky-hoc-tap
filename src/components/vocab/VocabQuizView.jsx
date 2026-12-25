@@ -7,12 +7,14 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  EyeOff,
   Headphones,
   Info,
   Play,
   RotateCcw,
   Trophy,
   Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import {
@@ -92,11 +94,43 @@ export default function VocabQuizView({
   const [records, setRecords] = useState([]);
   const [isRetryRound, setIsRetryRound] = useState(false);
 
-  const [dictationAccent, setDictationAccent] = useState('us');
+  const [dictationAccent, setDictationAccent] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sotuvung_quiz_accent');
+      return saved === 'uk' ? 'uk' : 'us';
+    } catch {
+      return 'us';
+    }
+  });
+  const [autoSpeakChoice, setAutoSpeakChoice] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sotuvung_quiz_autospeak');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [dictationRate, setDictationRate] = useState(1);
   const [showDictationMeaning, setShowDictationMeaning] = useState(false);
+  const [showWrongAnswersList, setShowWrongAnswersList] = useState(false);
   const [playingKey, setPlayingKey] = useState(null);
   const [audioNotice, setAudioNotice] = useState(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sotuvung_quiz_accent', dictationAccent);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [dictationAccent]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sotuvung_quiz_autospeak', String(autoSpeakChoice));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [autoSpeakChoice]);
 
   const speakReqSeqRef = useRef(0);
   const playingTimerRef = useRef(null);
@@ -263,10 +297,17 @@ export default function VocabQuizView({
     setShowDictationMeaning(false);
     setRecords([]);
     setIsRetryRound(false);
+    setShowWrongAnswersList(false);
     setPhase('playing');
 
     if (generated[0].questionType === 'dictation') {
       playQuestionAudio(generated[0], dictationAccent, dictationRate, 'dict-main');
+    } else if (
+      generated[0].questionType === 'choice' &&
+      generated[0].direction === 'en-vi' &&
+      autoSpeakChoice
+    ) {
+      playQuestionAudio(generated[0], dictationAccent, 1, 'prompt');
     }
   };
 
@@ -292,10 +333,17 @@ export default function VocabQuizView({
     setShowDictationMeaning(false);
     setRecords([]);
     setIsRetryRound(true);
+    setShowWrongAnswersList(false);
     setPhase('playing');
 
     if (generated[0].questionType === 'dictation') {
       playQuestionAudio(generated[0], dictationAccent, dictationRate, 'dict-main');
+    } else if (
+      generated[0].questionType === 'choice' &&
+      generated[0].direction === 'en-vi' &&
+      autoSpeakChoice
+    ) {
+      playQuestionAudio(generated[0], dictationAccent, 1, 'prompt');
     }
   };
 
@@ -313,8 +361,25 @@ export default function VocabQuizView({
           isCorrect: option.isCorrect,
         },
       ]);
+
+      // Vietnamese -> English: speak the clicked English word (right word if right; clicked wrong word if wrong)
+      if (
+        currentQuestion.questionType === 'choice' &&
+        currentQuestion.direction === 'vi-en' &&
+        autoSpeakChoice
+      ) {
+        const audioUrl = dictationAccent === 'uk' ? option.audioUk : option.audioUs;
+        handleSpeak(option.label, dictationAccent, audioUrl, `option-${option.id}`, 1);
+      }
     },
-    [currentQuestion, selectedOptionId, onRecordResult]
+    [
+      currentQuestion,
+      selectedOptionId,
+      onRecordResult,
+      autoSpeakChoice,
+      dictationAccent,
+      handleSpeak,
+    ]
   );
 
   const handleSubmitTyped = useCallback(
@@ -355,6 +420,7 @@ export default function VocabQuizView({
   );
 
   const handleNext = useCallback(() => {
+    if (phase !== 'playing') return;
     stopActiveSpeech();
     if (currentIndex + 1 >= questions.length) {
       const correctNow = records.filter((r) => r.isCorrect).length;
@@ -371,6 +437,7 @@ export default function VocabQuizView({
           'day_complete'
         );
       }
+      setShowWrongAnswersList(false);
       setPhase('summary');
       return;
     }
@@ -384,8 +451,16 @@ export default function VocabQuizView({
 
     if (nextQuestion && nextQuestion.questionType === 'dictation') {
       playQuestionAudio(nextQuestion, dictationAccent, dictationRate, 'dict-main');
+    } else if (
+      nextQuestion &&
+      nextQuestion.questionType === 'choice' &&
+      nextQuestion.direction === 'en-vi' &&
+      autoSpeakChoice
+    ) {
+      playQuestionAudio(nextQuestion, dictationAccent, 1, 'prompt');
     }
   }, [
+    phase,
     stopActiveSpeech,
     currentIndex,
     questions,
@@ -394,6 +469,7 @@ export default function VocabQuizView({
     playQuestionAudio,
     dictationAccent,
     dictationRate,
+    autoSpeakChoice,
   ]);
 
   // Keyboard shortcuts during quiz (1-4 for choices, R/Alt+R to replay dictation, Enter to continue)
@@ -830,8 +906,48 @@ export default function VocabQuizView({
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <span className="vocab-badge pos-verb">Đúng: {correctSoFar}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {isChoice && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAutoSpeakChoice((prev) => !prev)}
+                  aria-pressed={autoSpeakChoice}
+                  className={`vocab-btn vocab-btn-sm vocab-autospeak-btn ${autoSpeakChoice ? 'is-on' : ''}`}
+                  title={
+                    autoSpeakChoice
+                      ? 'Đang bật tự động đọc tiếng Anh'
+                      : 'Đang tắt tự động đọc tiếng Anh'
+                  }
+                >
+                  {autoSpeakChoice ? (
+                    <Volume2 size={14} aria-hidden="true" />
+                  ) : (
+                    <VolumeX size={14} aria-hidden="true" />
+                  )}
+                  <span>Tự đọc: {autoSpeakChoice ? 'Bật' : 'Tắt'}</span>
+                </button>
+                <div className="vocab-segmented vocab-segmented-sm" role="group" aria-label="Chọn giọng đọc">
+                  <button
+                    type="button"
+                    aria-pressed={dictationAccent === 'us'}
+                    onClick={() => setDictationAccent('us')}
+                    className={`vocab-segmented-btn ${dictationAccent === 'us' ? 'active' : ''}`}
+                  >
+                    US
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={dictationAccent === 'uk'}
+                    onClick={() => setDictationAccent('uk')}
+                    className={`vocab-segmented-btn ${dictationAccent === 'uk' ? 'active' : ''}`}
+                  >
+                    UK
+                  </button>
+                </div>
+              </>
+            )}
+            <span className="vocab-badge pos-verb tabular-nums">Đúng: {correctSoFar}</span>
             <button
               type="button"
               onClick={handleExitToSetup}
@@ -894,10 +1010,16 @@ export default function VocabQuizView({
               <div className="vocab-options-list">
                 {currentQuestion.options.map((option, idx) => {
                   const isSelected = selectedOptionId === option.id;
+                  const hideViEnCorrect =
+                    currentQuestion.direction === 'vi-en' &&
+                    hasAnswered &&
+                    !latestRecord?.isCorrect;
+
                   let stateClass = '';
                   if (hasAnswered) {
-                    if (option.isCorrect) stateClass = 'correct';
-                    else if (isSelected) stateClass = 'wrong';
+                    if (isSelected && option.isCorrect) stateClass = 'correct is-pop';
+                    else if (isSelected && !option.isCorrect) stateClass = 'wrong is-shake';
+                    else if (option.isCorrect && !hideViEnCorrect) stateClass = 'correct';
                     else stateClass = 'muted';
                   }
 
@@ -913,7 +1035,7 @@ export default function VocabQuizView({
                         <span className="vocab-option-key">{OPTION_LETTERS[idx]}</span>
                         <span>{option.label}</span>
                       </div>
-                      {hasAnswered && option.isCorrect && (
+                      {hasAnswered && option.isCorrect && !hideViEnCorrect && (
                         <CheckCircle2 size={19} aria-hidden="true" />
                       )}
                       {hasAnswered && isSelected && !option.isCorrect && (
@@ -1126,90 +1248,100 @@ export default function VocabQuizView({
           )}
 
           {/* FEEDBACK PANEL */}
-          {hasAnswered && latestRecord && (
-            <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              <div
-                role="status"
-                className={`vocab-quiz-feedback ${
-                  latestRecord.isCorrect ? 'correct' : 'wrong'
-                }`}
-              >
-                <div className="vocab-feedback-head">
-                  <div>
-                    <p style={{ fontWeight: 700 }}>
-                      {latestRecord.isCorrect
-                        ? 'Chính xác! Rất tốt.'
-                        : isChoice
-                          ? `Chưa đúng. Đáp án đúng là: ${currentQuestion.correctAnswer}`
-                          : 'Chưa đúng chính tả. Cùng so sánh nhé:'}
-                    </p>
-                    {(isDictation || (isChoice && currentQuestion.direction === 'vi-en')) && (
-                      <p className="vocab-feedback-word-meta">
-                        <strong>{currentQuestion.word}</strong>
-                        {currentQuestion.phonetic && (
-                          <span className="vocab-feedback-ipa"> {currentQuestion.phonetic}</span>
+          {hasAnswered && latestRecord && (() => {
+            const isHiddenViEnWrong =
+              isChoice && currentQuestion.direction === 'vi-en' && !latestRecord.isCorrect;
+
+            return (
+              <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                <div
+                  role="status"
+                  className={`vocab-quiz-feedback ${
+                    latestRecord.isCorrect ? 'correct' : 'wrong'
+                  }`}
+                >
+                  <div className="vocab-feedback-head">
+                    <div>
+                      <p style={{ fontWeight: 700 }}>
+                        {latestRecord.isCorrect
+                          ? 'Chính xác! Rất tốt.'
+                          : isHiddenViEnWrong
+                            ? `Chưa đúng! Bạn vừa chọn "${latestRecord.selectedLabel}". Câu này đã lưu để ôn lại ở phần Làm lại câu sai.`
+                            : isChoice
+                              ? `Chưa đúng. Đáp án đúng là: ${currentQuestion.correctAnswer}`
+                              : isCloze
+                                ? 'Chưa đúng. Cùng so sánh nhé:'
+                                : 'Chưa đúng chính tả. Cùng so sánh nhé:'}
+                      </p>
+                      {!isHiddenViEnWrong &&
+                        (isDictation || (isChoice && currentQuestion.direction === 'vi-en')) && (
+                          <p className="vocab-feedback-word-meta">
+                            <strong>{currentQuestion.word}</strong>
+                            {currentQuestion.phonetic && (
+                              <span className="vocab-feedback-ipa"> {currentQuestion.phonetic}</span>
+                            )}
+                            <span> — {currentQuestion.meaning}</span>
+                          </p>
                         )}
-                        <span> — {currentQuestion.meaning}</span>
-                      </p>
-                    )}
-                    {isCloze && currentQuestion.phonetic && (
-                      <p className="vocab-feedback-word-meta">
-                        <strong>{currentQuestion.word}</strong>
-                        <span className="vocab-feedback-ipa"> {currentQuestion.phonetic}</span>
-                        {currentQuestion.matchedToken &&
-                          currentQuestion.matchedToken.toLowerCase() !==
-                            currentQuestion.correctAnswer.toLowerCase() && (
-                            <span> (trong câu: {currentQuestion.matchedToken})</span>
-                          )}
-                      </p>
-                    )}
+                      {isCloze && currentQuestion.phonetic && (
+                        <p className="vocab-feedback-word-meta">
+                          <strong>{currentQuestion.word}</strong>
+                          <span className="vocab-feedback-ipa"> {currentQuestion.phonetic}</span>
+                          {currentQuestion.matchedToken &&
+                            currentQuestion.matchedToken.toLowerCase() !==
+                              currentQuestion.correctAnswer.toLowerCase() && (
+                              <span> (trong câu: {currentQuestion.matchedToken})</span>
+                            )}
+                        </p>
+                      )}
+                    </div>
+
+                    {!isHiddenViEnWrong && renderSpeakerButtons(currentQuestion, 'feedback')}
                   </div>
 
-                  {renderSpeakerButtons(currentQuestion, 'feedback')}
+                  {!latestRecord.isCorrect && !isChoice && (
+                    <div className="vocab-typed-compare">
+                      <div className="vocab-compare-row is-wrong">
+                        <span>Bạn gõ:</span>
+                        <strong>{latestRecord.selectedLabel}</strong>
+                      </div>
+                      <div className="vocab-compare-row is-correct">
+                        <span>Đáp án đúng:</span>
+                        <strong>
+                          {currentQuestion.correctAnswer}
+                          {isCloze &&
+                          currentQuestion.matchedToken &&
+                          currentQuestion.matchedToken.toLowerCase() !==
+                            currentQuestion.correctAnswer.toLowerCase()
+                            ? ` (${currentQuestion.matchedToken})`
+                            : ''}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+
+                  {!isHiddenViEnWrong && currentQuestion.example && (
+                    <p style={{ marginTop: '0.45rem', fontSize: '0.78rem', fontStyle: 'italic' }}>
+                      Ví dụ: &ldquo;{currentQuestion.example}&rdquo;
+                    </p>
+                  )}
                 </div>
 
-                {!latestRecord.isCorrect && !isChoice && (
-                  <div className="vocab-typed-compare">
-                    <div className="vocab-compare-row is-wrong">
-                      <span>Bạn gõ:</span>
-                      <strong>{latestRecord.selectedLabel}</strong>
-                    </div>
-                    <div className="vocab-compare-row is-correct">
-                      <span>Đáp án đúng:</span>
-                      <strong>
-                        {currentQuestion.correctAnswer}
-                        {isCloze &&
-                        currentQuestion.matchedToken &&
-                        currentQuestion.matchedToken.toLowerCase() !==
-                          currentQuestion.correctAnswer.toLowerCase()
-                          ? ` (${currentQuestion.matchedToken})`
-                          : ''}
-                      </strong>
-                    </div>
-                  </div>
-                )}
-
-                {currentQuestion.example && (
-                  <p style={{ marginTop: '0.45rem', fontSize: '0.78rem', fontStyle: 'italic' }}>
-                    Ví dụ: &ldquo;{currentQuestion.example}&rdquo;
-                  </p>
-                )}
+                <button
+                  ref={nextBtnRef}
+                  type="button"
+                  onClick={handleNext}
+                  className="vocab-btn vocab-btn-primary"
+                  style={{ width: '100%', minHeight: 46 }}
+                >
+                  <span>
+                    {currentIndex + 1 >= questions.length ? 'Xem kết quả' : 'Câu tiếp theo'}
+                  </span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
               </div>
-
-              <button
-                ref={nextBtnRef}
-                type="button"
-                onClick={handleNext}
-                className="vocab-btn vocab-btn-primary"
-                style={{ width: '100%', minHeight: 46 }}
-              >
-                <span>
-                  {currentIndex + 1 >= questions.length ? 'Xem kết quả' : 'Câu tiếp theo'}
-                </span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </section>
     );
@@ -1273,49 +1405,78 @@ export default function VocabQuizView({
 
       {wrongRecords.length > 0 && (
         <div className="vocab-card">
-          <h4 style={{ fontSize: '0.96rem', fontWeight: 800 }}>
-            Danh sách câu trả lời sai ({wrongRecords.length})
-          </h4>
-          <ul className="vocab-wrong-list">
-            {wrongRecords.map((rec) => {
-              const posMeta = PART_OF_SPEECH_MAP[rec.question.partOfSpeech];
-              const partMeta = TOEIC_PART_MAP[rec.question.part];
-              const isChoiceItem = rec.question.questionType === 'choice';
-              return (
-                <li key={rec.question.id} className="vocab-wrong-item">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem' }}>
-                    <strong style={{ fontSize: '0.98rem' }}>{rec.question.word}</strong>
-                    {rec.question.phonetic && (
-                      <span className="vocab-word-ipa" style={{ marginTop: 0 }}>
-                        {rec.question.phonetic}
+          <div className="vocab-section-header" style={{ marginBottom: showWrongAnswersList ? '0.85rem' : 0 }}>
+            <div>
+              <h4 style={{ fontSize: '0.96rem', fontWeight: 800 }}>
+                Câu trả lời sai ({wrongRecords.length})
+              </h4>
+              <p className="vocab-section-sub" style={{ marginTop: '0.15rem' }}>
+                {showWrongAnswersList
+                  ? 'Đang hiển thị đáp án đúng để bạn đối chiếu.'
+                  : 'Đáp án đúng đang tạm ẩn để bạn bấm "Làm lại câu sai" tự nhớ lại.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowWrongAnswersList((prev) => !prev)}
+              aria-expanded={showWrongAnswersList}
+              className="vocab-btn vocab-btn-sm"
+            >
+              {showWrongAnswersList ? (
+                <>
+                  <EyeOff size={14} aria-hidden="true" />
+                  <span>Ẩn đáp án</span>
+                </>
+              ) : (
+                <>
+                  <Eye size={14} aria-hidden="true" />
+                  <span>Xem đáp án câu sai</span>
+                </>
+              )}
+            </button>
+          </div>
+          {showWrongAnswersList && (
+            <ul className="vocab-wrong-list">
+              {wrongRecords.map((rec) => {
+                const posMeta = PART_OF_SPEECH_MAP[rec.question.partOfSpeech];
+                const partMeta = TOEIC_PART_MAP[rec.question.part];
+                const isChoiceItem = rec.question.questionType === 'choice';
+                return (
+                  <li key={rec.question.id} className="vocab-wrong-item">
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem' }}>
+                      <strong style={{ fontSize: '0.98rem' }}>{rec.question.word}</strong>
+                      {rec.question.phonetic && (
+                        <span className="vocab-word-ipa" style={{ marginTop: 0 }}>
+                          {rec.question.phonetic}
+                        </span>
+                      )}
+                      <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                        — {rec.question.meaning}
                       </span>
-                    )}
-                    <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                      — {rec.question.meaning}
-                    </span>
-                    {posMeta && (
-                      <span className={`vocab-badge ${posMeta.colorClass}`}>{posMeta.label}</span>
-                    )}
-                    {partMeta && (
-                      <span className={`vocab-badge ${partMeta.colorClass}`}>{partMeta.label}</span>
-                    )}
-                  </div>
-                  <div style={{ marginTop: '0.4rem', fontSize: '0.84rem', lineHeight: 1.55 }}>
-                    <p className="vocab-stat-err">
-                      {isChoiceItem ? 'Bạn chọn: ' : 'Bạn gõ: '}
-                      <span style={{ textDecoration: 'line-through' }}>{rec.selectedLabel}</span>
-                    </p>
-                    <p className="vocab-stat-ok">Đáp án đúng: {rec.question.correctAnswer}</p>
-                    {rec.question.example && (
-                      <p style={{ fontSize: '0.78rem', fontStyle: 'italic', color: 'var(--text-secondary)' }}>
-                        Ví dụ: &ldquo;{rec.question.example}&rdquo;
+                      {posMeta && (
+                        <span className={`vocab-badge ${posMeta.colorClass}`}>{posMeta.label}</span>
+                      )}
+                      {partMeta && (
+                        <span className={`vocab-badge ${partMeta.colorClass}`}>{partMeta.label}</span>
+                      )}
+                    </div>
+                    <div style={{ marginTop: '0.4rem', fontSize: '0.84rem', lineHeight: 1.55 }}>
+                      <p className="vocab-stat-err">
+                        {isChoiceItem ? 'Bạn chọn: ' : 'Bạn gõ: '}
+                        <span style={{ textDecoration: 'line-through' }}>{rec.selectedLabel}</span>
                       </p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                      <p className="vocab-stat-ok">Đáp án đúng: {rec.question.correctAnswer}</p>
+                      {rec.question.example && (
+                        <p style={{ fontSize: '0.78rem', fontStyle: 'italic', color: 'var(--text-secondary)' }}>
+                          Ví dụ: &ldquo;{rec.question.example}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
     </section>

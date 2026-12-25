@@ -44,6 +44,8 @@ export default function PomodoroWidget({
   onSessionComplete,
   onShowToast,
   openSignal = 0,
+  variant = 'header',
+  railExpanded = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [presetId, setPresetId] = useState(POMODORO_PRESETS[0].id);
@@ -120,6 +122,26 @@ export default function PomodoroWidget({
       }
 
       const popWidth = Math.min(332, vw - 24);
+      const isRailDesktop = variant === 'rail-hero' && vw > 900;
+
+      if (isRailDesktop) {
+        const left = Math.min(rect.right + 14, vw - popWidth - 12);
+        const estimatedHeight = 480;
+        const preferredTop = Math.max(
+          16,
+          Math.min(rect.top - 110, vh - Math.min(estimatedHeight, vh - 32) - 16)
+        );
+        const maxHeight = Math.max(220, vh - preferredTop - 16);
+        setPopoverStyle({
+          top: `${Math.round(preferredTop)}px`,
+          left: `${Math.round(left)}px`,
+          right: 'auto',
+          width: `${Math.round(popWidth)}px`,
+          maxHeight: `${Math.round(maxHeight)}px`,
+        });
+        return;
+      }
+
       const left = Math.max(12, Math.min(rect.right - popWidth, vw - popWidth - 12));
       const preferredTop = Math.max(12, rect.bottom + 10);
       const spaceBelow = vh - preferredTop - 12;
@@ -145,7 +167,7 @@ export default function PomodoroWidget({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [isOpen]);
+  }, [isOpen, variant]);
 
   // Close popover on outside click (checking both trigger & portaled popover) or Escape key
   useEffect(() => {
@@ -355,44 +377,83 @@ export default function PomodoroWidget({
     ? `${isBreak ? 'Giờ nghỉ ngắn' : 'Đang tập trung'}: còn ${countdownText} (bấm để mở)`
     : `Đồng hồ tập trung Pomodoro (Hôm nay: ${todayStats.minutes || 0} phút)`;
 
+  const isRailHero = variant === 'rail-hero';
+
   return (
-    <div className="pomodoro-widget" ref={containerRef}>
+    <div
+      className={`pomodoro-widget ${isRailHero ? 'is-rail-hero' : ''}`}
+      ref={containerRef}
+    >
       <button
         ref={triggerRef}
         type="button"
-        className={`btn pomodoro-trigger pressable ${
-          isActiveSession ? 'is-active' : 'btn-icon'
-        } ${isBreak ? 'is-break' : ''} ${status === 'paused' ? 'is-paused' : ''}`}
+        className={
+          isRailHero
+            ? `rail-hero-3d ${isActiveSession ? 'is-running' : ''} ${isBreak ? 'is-break' : ''} ${railExpanded ? 'is-expanded' : ''}`
+            : `btn pomodoro-trigger pressable ${
+                isActiveSession ? 'is-active' : 'btn-icon'
+              } ${isBreak ? 'is-break' : ''} ${status === 'paused' ? 'is-paused' : ''}`
+        }
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         aria-label={triggerLabel}
-        title={triggerLabel}
+        title={isRailHero ? undefined : triggerLabel}
       >
-        <span className="pomodoro-trigger-icon-wrap" aria-hidden="true">
-          {isActiveSession && (
-            <svg className="pomodoro-mini-ring" viewBox="0 0 38 38" width="36" height="36">
-              <circle
-                className="pomodoro-mini-ring-bg"
-                cx="19"
-                cy="19"
-                r={MINI_RING_RADIUS}
-              />
-              <circle
-                className="pomodoro-mini-ring-fill"
-                cx="19"
-                cy="19"
-                r={MINI_RING_RADIUS}
-                strokeDasharray={MINI_RING_CIRC}
-                strokeDashoffset={MINI_RING_CIRC * (1 - progress)}
-              />
-            </svg>
-          )}
-          <Timer size={18} />
-        </span>
+        {isRailHero ? (
+          <>
+            <span className="rail-hero-3d-inner">
+              {isActiveSession ? (
+                <span className="rail-hero-countdown tabular-nums">{countdownText}</span>
+              ) : (
+                <Timer size={21} strokeWidth={2.3} aria-hidden="true" />
+              )}
+              {railExpanded && (
+                <span className="rail-hero-label">
+                  {isActiveSession
+                    ? isBreak
+                      ? 'Đang nghỉ ngắn'
+                      : 'Đang tập trung'
+                    : 'Pomodoro'}
+                </span>
+              )}
+            </span>
+            {!railExpanded && (
+              <span className="rail-tip" role="tooltip">
+                {isActiveSession
+                  ? `${isBreak ? 'Nghỉ ngắn' : 'Tập trung'} · ${countdownText}`
+                  : `Pomodoro tập trung (${todayStats.minutes || 0}p hôm nay)`}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="pomodoro-trigger-icon-wrap" aria-hidden="true">
+              {isActiveSession && (
+                <svg className="pomodoro-mini-ring" viewBox="0 0 38 38" width="36" height="36">
+                  <circle
+                    className="pomodoro-mini-ring-bg"
+                    cx="19"
+                    cy="19"
+                    r={MINI_RING_RADIUS}
+                  />
+                  <circle
+                    className="pomodoro-mini-ring-fill"
+                    cx="19"
+                    cy="19"
+                    r={MINI_RING_RADIUS}
+                    strokeDasharray={MINI_RING_CIRC}
+                    strokeDashoffset={MINI_RING_CIRC * (1 - progress)}
+                  />
+                </svg>
+              )}
+              <Timer size={18} />
+            </span>
 
-        {isActiveSession && (
-          <span className="pomodoro-trigger-time">{countdownText}</span>
+            {isActiveSession && (
+              <span className="pomodoro-trigger-time tabular-nums">{countdownText}</span>
+            )}
+          </>
         )}
       </button>
 

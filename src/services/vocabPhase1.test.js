@@ -444,4 +444,22 @@ describe('Phase 1: Cloze, Dictation & SRS Due Quiz engine', () => {
     assert.equal(retry.length, 1);
     assert.equal(retry[0].questionType, 'dictation');
   });
+
+  it('attaches per-option audioUs/audioUk on vi-en choices so clicked wrong words pronounce accurately', () => {
+    const words = [
+      { id: '1', word: 'negotiate', partOfSpeech: 'verb', part: 'part6', meaning: 'đàm phán', example: '', audioUs: 'https://cdn/negotiate-us.mp3', audioUk: 'https://cdn/negotiate-uk.mp3', createdAt: 1 },
+      { id: '2', word: 'implement', partOfSpeech: 'verb', part: 'part6', meaning: 'triển khai', example: '', audioUs: 'https://cdn/implement-us.mp3', audioUk: 'https://cdn/implement-uk.mp3', createdAt: 2 },
+      { id: '3', word: 'postpone', partOfSpeech: 'verb', part: 'part6', meaning: 'trì hoãn', example: '', audioUs: 'https://cdn/postpone-us.mp3', audioUk: '', createdAt: 3 },
+      { id: '4', word: 'reimburse', partOfSpeech: 'verb', part: 'part6', meaning: 'hoàn tiền', example: '', audioUs: '', audioUk: 'https://cdn/reimburse-uk.mp3', createdAt: 4 },
+    ];
+    const qs = generateQuizQuestions(words, 'vi-en', 1, () => 0.1, []);
+    assert.equal(qs.length, 1);
+    assert.equal(qs[0].options.length, 4);
+    const byLabel = new Map(qs[0].options.map((o) => [o.label, o]));
+    assert.equal(byLabel.get('negotiate').audioUs, 'https://cdn/negotiate-us.mp3');
+    assert.equal(byLabel.get('implement').audioUs, 'https://cdn/implement-us.mp3');
+    assert.equal(byLabel.get('implement').audioUk, 'https://cdn/implement-uk.mp3');
+    assert.equal(byLabel.get('postpone').audioUk, '');
+    assert.equal(byLabel.get('reimburse').audioUs, '');
+  });
 });

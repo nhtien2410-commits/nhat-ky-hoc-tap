@@ -345,7 +345,11 @@ function collectDistractors(target, primaryPool, fallbackPool, direction, rng) {
       const key = normalizeText(label);
       if (!key || usedKeys.has(key)) continue;
       usedKeys.add(key);
-      distractors.push(label);
+      distractors.push({
+        label,
+        audioUs: direction === 'vi-en' ? candidate.audioUs || '' : '',
+        audioUk: direction === 'vi-en' ? candidate.audioUk || '' : '',
+      });
     }
   };
 
@@ -414,11 +418,19 @@ export function buildQuestion(
   const correctAnswer = direction === 'en-vi' ? target.meaning : target.word;
 
   const rawOptions = [
-    { id: generateId('opt'), label: correctAnswer, isCorrect: true },
-    ...distractors.map((label) => ({
+    {
       id: generateId('opt'),
-      label,
+      label: correctAnswer,
+      isCorrect: true,
+      audioUs: direction === 'vi-en' ? target.audioUs || '' : '',
+      audioUk: direction === 'vi-en' ? target.audioUk || '' : '',
+    },
+    ...distractors.map((item) => ({
+      id: generateId('opt'),
+      label: item.label,
       isCorrect: false,
+      audioUs: item.audioUs || '',
+      audioUk: item.audioUk || '',
     })),
   ];
 

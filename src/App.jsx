@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import Header from './components/Header';
+import LeftNavigationRail from './components/LeftNavigationRail';
 import StatsOverview from './components/StatsOverview';
 import CalendarView from './components/CalendarView';
 import DayDetailModal from './components/DayDetailModal';
@@ -20,7 +20,7 @@ import {
 
 // Part 2: Collaborative Task Calendar Imports
 import { taskService, TASK_STATUS, GROUP_ROLES } from './services/taskService';
-import { AlertTriangle, BookOpen, Languages, Users } from 'lucide-react';
+import { AlertTriangle, Search } from 'lucide-react';
 import GroupBar from './components/GroupBar';
 import TaskCalendarView from './components/TaskCalendarView';
 import TaskDetailModal from './components/TaskDetailModal';
@@ -91,6 +91,14 @@ export default function App() {
   });
   const [vocabCount, setVocabCount] = useState(initialVocabStats.total);
   const [dueVocabCount, setDueVocabCount] = useState(initialVocabStats.due);
+  const [vocabSubTab, setVocabSubTab] = useState('words');
+  const [railExpanded, setRailExpanded] = useState(() => {
+    try {
+      return localStorage.getItem('study_tracker_rail_expanded') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [externalSrsLaunchSeq, setExternalSrsLaunchSeq] = useState(0);
   const [vocabExternalSyncSeq, setVocabExternalSyncSeq] = useState(0);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -111,6 +119,18 @@ export default function App() {
 
   const handleToggleCatPet = useCallback(() => {
     setCatPetEnabled((prev) => !prev);
+  }, []);
+
+  const handleToggleRailExpand = useCallback(() => {
+    setRailExpanded((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('study_tracker_rail_expanded', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   }, []);
 
   // Toast notifications
@@ -396,8 +416,30 @@ export default function App() {
   }, []);
 
   const handleToggleTheme = useCallback(() => {
+    // ui-animation: suppress transition storms during theme flip for instant, crisp switching
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme-switching', 'true');
+    }
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        void document.body.offsetHeight;
+        window.requestAnimationFrame(() => {
+          document.documentElement.removeAttribute('data-theme-switching');
+        });
+      });
+    }
   }, []);
+
+  const handleSelectRailSection = useCallback(
+    (tab, subTab = null) => {
+      handleTabChange(tab);
+      if (tab === 'vocab' && subTab) {
+        setVocabSubTab(subTab);
+      }
+    },
+    [handleTabChange]
+  );
 
   /* ================= PART 1 HANDLERS (DIARY) ================= */
 
@@ -934,6 +976,48 @@ export default function App() {
     }
   }, [addToast]);
 
+  // User Study Level for bottom Left-Rail Lv. badge (computed from real vocab + diary progress)
+  const userLevel = useMemo(() => {
+    let completedDays = 0;
+    for (const day of Object.values(studyData || {})) {
+      if (day && day.knowledge && day.english && day.reading) {
+        completedDays += 1;
+      }
+    }
+    return Math.max(1, 1 + Math.floor(vocabCount / 30 + completedDays / 5));
+  }, [studyData, vocabCount]);
+
+  const workspaceMeta = useMemo(() => {
+    if (activeTab === 'vocab') {
+      if (vocabSubTab === 'quiz') {
+        return {
+          title: 'Trắc Nghiệm TOEIC',
+          subtitle: 'Tự đọc phát âm US/UK · Luyện Cloze, Dictation & Thời điểm vàng SRS',
+        };
+      }
+      if (vocabSubTab === 'notes') {
+        return {
+          title: 'Ghi Chú Từ Vựng',
+          subtitle: 'Ghim mẹo làm bài, cấu trúc ngữ pháp & tự động lưu đám mây',
+        };
+      }
+      return {
+        title: 'Sổ Từ Vựng 3D',
+        subtitle: 'TOEIC Part 1–7 · Tự điền IPA & phát âm · Nhập hàng loạt & Bóc từ đoạn văn',
+      };
+    }
+    if (activeTab === 'tasks') {
+      return {
+        title: 'Giao Việc & Theo Dõi Nhóm',
+        subtitle: 'Giao bài tập, lọc tiến độ & phê duyệt nhiệm vụ cùng bạn bè',
+      };
+    }
+    return {
+      title: 'Nhật Ký Học Tập',
+      subtitle: 'Theo dõi 3 thói quen vàng, chuỗi ngày liên tiếp & mục tiêu mỗi ngày',
+    };
+  }, [activeTab, vocabSubTab]);
+
   return (
     <>
       {/* 3D Ambient Three.js Background Canvas (Stays persistent & adapts across all 3 tabs) */}
@@ -949,7 +1033,39 @@ export default function App() {
       {/* Cute Cursor-Following Cat Pet Companion */}
       <CursorCatPet enabled={catPetEnabled} />
 
-      <div className="app-container">
+      {/* Sleek Left 3D Icon Rail (Fixed Left on Desktop; Top Tools + 5-Icon Bottom Dock on Mobile) */}
+      <LeftNavigationRail
+        expanded={railExpanded}
+        onToggleExpand={handleToggleRailExpand}
+        activeTab={activeTab}
+        vocabSubTab={vocabSubTab}
+        onSelectSection={handleSelectRailSection}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        catPetEnabled={catPetEnabled}
+        onToggleCatPet={handleToggleCatPet}
+        onOpenCommandPalette={openCommandPalette}
+        onExport={handleExport}
+        onImport={handleImport}
+        onOpenSyncModal={() => setIsSyncModalOpen(true)}
+        onOpenProfileModal={() => setIsProfileModalOpen(true)}
+        currentUser={currentUser}
+        pendingTaskCount={pendingTaskCount}
+        vocabCount={vocabCount}
+        dueVocabCount={dueVocabCount}
+        userLevel={userLevel}
+        tasks={taskData.tasks}
+        onSelectTask={(task) => setSelectedTask(task)}
+        pomodoroTodayStats={todayPomodoroStats}
+        pomodoroOpenSignal={pomodoroOpenSignal}
+        onPomodoroComplete={handlePomodoroComplete}
+        onShowToast={addToast}
+        canInstallApp={!!deferredInstallPrompt}
+        onInstallApp={handleInstallApp}
+      />
+
+      <div className={`app-shell-with-rail ${railExpanded ? 'is-rail-expanded' : ''}`}>
+        <div className="app-container">
         {/* Offline Warning Banner (Section 8) */}
         {!isOnline && (
           <div className="offline-banner">
@@ -958,31 +1074,25 @@ export default function App() {
           </div>
         )}
 
-        {/* 1. Header with brand, 3-tab switcher (#diary / #vocab / #tasks), cloud sync, profile, theme toggle */}
-        <Header 
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          catPetEnabled={catPetEnabled}
-          onToggleCatPet={handleToggleCatPet}
-          onExport={handleExport}
-          onImport={handleImport}
-          onOpenSyncModal={() => setIsSyncModalOpen(true)}
-          onOpenProfileModal={() => setIsProfileModalOpen(true)}
-          currentUser={currentUser}
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          pendingTaskCount={pendingTaskCount}
-          vocabCount={vocabCount}
-          tasks={taskData.tasks}
-          onSelectTask={(task) => setSelectedTask(task)}
-          pomodoroTodayStats={todayPomodoroStats}
-          pomodoroOpenSignal={pomodoroOpenSignal}
-          onPomodoroComplete={handlePomodoroComplete}
-          onShowToast={addToast}
-          onOpenCommandPalette={openCommandPalette}
-          canInstallApp={!!deferredInstallPrompt}
-          onInstallApp={handleInstallApp}
-        />
+        {/* Slim Contextual Workspace Bar (clean title + quick Ctrl K search trigger) */}
+        <header className="workspace-context-bar">
+          <div>
+            <h1 className="workspace-context-title">{workspaceMeta.title}</h1>
+            <p className="workspace-context-sub">{workspaceMeta.subtitle}</p>
+          </div>
+          <div className="workspace-context-actions">
+            <button
+              type="button"
+              className="workspace-quick-search-pill"
+              onClick={openCommandPalette}
+              aria-label="Mở hộp tìm kiếm và thêm từ nhanh (Ctrl + K)"
+            >
+              <Search size={15} aria-hidden="true" />
+              <span>Tìm từ, ghi chú, việc nhóm...</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+          </div>
+        </header>
 
         {/* ================= PART 1: DIARY CALENDAR ================= */}
         {activeTab === 'diary' && (
@@ -1032,6 +1142,8 @@ export default function App() {
               externalSrsLaunchSeq={externalSrsLaunchSeq}
               onConsumeExternalSrsLaunch={handleConsumeExternalSrsLaunch}
               externalSyncSeq={vocabExternalSyncSeq}
+              controlledSubTab={vocabSubTab}
+              onSubTabChange={setVocabSubTab}
             />
           </main>
         )}
@@ -1245,47 +1357,8 @@ export default function App() {
 
         {/* Toast Notifications */}
         <Toast toasts={toasts} onDismiss={dismissToast} />
+        </div>
       </div>
-
-      {/* Mobile Bottom Navigation Bar (Clean 3-tab Vocab-style mobile dock) */}
-      <nav className="mobile-bottom-nav" aria-label="Điều hướng di động">
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'diary' ? 'active' : ''}`}
-          onClick={() => handleTabChange('diary')}
-          aria-current={activeTab === 'diary' ? 'page' : undefined}
-        >
-          <BookOpen size={20} strokeWidth={2.2} aria-hidden="true" />
-          <span>Nhật ký</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'vocab' ? 'active is-vocab' : ''}`}
-          onClick={() => handleTabChange('vocab')}
-          aria-current={activeTab === 'vocab' ? 'page' : undefined}
-        >
-          <Languages size={20} strokeWidth={2.2} aria-hidden="true" />
-          <span>Từ vựng</span>
-        </button>
-
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'tasks' ? 'active' : ''}`}
-          onClick={() => handleTabChange('tasks')}
-          aria-current={activeTab === 'tasks' ? 'page' : undefined}
-        >
-          <span className="mobile-nav-icon-wrap">
-            <Users size={20} strokeWidth={2.2} aria-hidden="true" />
-            {pendingTaskCount > 0 && (
-              <span className="mobile-nav-dot" aria-label={`${pendingTaskCount} việc cần xử lý`}>
-                {pendingTaskCount > 9 ? '9+' : pendingTaskCount}
-              </span>
-            )}
-          </span>
-          <span>Nhóm</span>
-        </button>
-      </nav>
     </>
   );
 }

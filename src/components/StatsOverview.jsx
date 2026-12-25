@@ -49,7 +49,7 @@ function StatsOverview({ stats, daysInMonthCount }) {
         </div>
         <div className="stat-info">
           <span className="stat-value">
-            {animatedStreak} ngày {currentStreak > 0 && <span className="streak-badge">🔥</span>}
+            {animatedStreak} ngày
           </span>
           <span className="stat-label">Chuỗi ngày liên tiếp</span>
         </div>
@@ -64,7 +64,7 @@ function StatsOverview({ stats, daysInMonthCount }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <span className="stat-value">{animatedPercentage}%</span>
             {targetPercentage === 100 && (
-              <span className="perfect-month-badge">Xuất sắc 🌟</span>
+              <span className="perfect-month-badge">Xuất sắc</span>
             )}
           </div>
           <div className="stat-progress-bar-bg">

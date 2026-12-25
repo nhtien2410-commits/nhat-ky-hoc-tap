@@ -36,6 +36,8 @@ export default function VocabSection({
   externalSrsLaunchSeq = 0,
   onConsumeExternalSrsLaunch,
   externalSyncSeq = 0,
+  controlledSubTab,
+  onSubTabChange,
 }) {
   const activeUid = currentUser?.uid || null;
   const isGoogleUser = Boolean(currentUser && !currentUser.isDemo);
@@ -43,7 +45,21 @@ export default function VocabSection({
   const [initialLoad] = useState(() => loadWordsWithCleanup(activeUid));
   const [words, setWords] = useState(() => initialLoad.words);
   const [notes, setNotes] = useState(() => loadVocabNotes(activeUid));
-  const [activeSubTab, setActiveSubTab] = useState('words');
+  const [internalSubTab, setInternalSubTab] = useState(controlledSubTab || 'words');
+  const activeSubTab = controlledSubTab || internalSubTab;
+  const setActiveSubTab = useCallback(
+    (nextTab) => {
+      setInternalSubTab(nextTab);
+      onSubTabChange?.(nextTab);
+    },
+    [onSubTabChange]
+  );
+
+  useEffect(() => {
+    if (controlledSubTab && controlledSubTab !== internalSubTab) {
+      setInternalSubTab(controlledSubTab);
+    }
+  }, [controlledSubTab, internalSubTab]);
   const [activePartSection, setActivePartSection] = useState(
     () => loadVocabFormPrefs().part
   );

@@ -105,11 +105,13 @@
   box-shadow: 0 3px 0 var(--border-main), var(--shadow-sm);
 }
 
-.btn:hover:not(:disabled) {
-  background-color: var(--bg-input);
-  border-color: var(--border-focus);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 0 var(--border-main), var(--shadow-md);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background-color: var(--bg-input);
+    border-color: var(--border-focus);
+    transform: translateY(-2px);
+    box-shadow: 0 5px 0 var(--border-main), var(--shadow-md);
+  }
 }
 
 .btn:active:not(:disabled) {
@@ -124,11 +126,13 @@
   box-shadow: 0 4px 0 #047857, 0 8px 18px -4px rgba(16, 185, 129, 0.45);
 }
 
-.btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #059669 0%, #0f766e 100%);
-  border-color: #065f46;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 0 #047857, 0 12px 22px -4px rgba(16, 185, 129, 0.52);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #059669 0%, #0f766e 100%);
+    border-color: #065f46;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 0 #047857, 0 12px 22px -4px rgba(16, 185, 129, 0.52);
+  }
 }
 
 .btn-primary:active:not(:disabled) {
@@ -194,8 +198,10 @@
   transition: transform var(--transition-normal);
 }
 
-.stat-card:hover .stat-icon-wrapper {
-  transform: scale(1.08);
+@media (hover: hover) and (pointer: fine) {
+  .stat-card:hover .stat-icon-wrapper {
+    transform: scale(1.08);
+  }
 }
 
 .stat-icon-emerald {
@@ -254,7 +260,8 @@
   font-weight: 800;
   color: var(--text-main);
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
